@@ -82,7 +82,7 @@ DR.OPT_DEFAULTS = {
 	keywords = DR.KEYWORDS,
 	whisperMode = "auto", autoTrade = true, acceptUnder = false, remindPay = true, kickAfter = true, kickNow = false,
 	autoBlock = true, tellBlocked = false, needShards = true, lowShards = 3,
-	adEvery = 15, adChannels = "services, trade, lookingforgroup", awayGuard = true,
+	adEvery = 15, awayGuard = true,
 	target = 100000, ritual = "", inviteCap = 8, inviteTimeout = 90, helpSeen = "",
 	raidsum = true, raidclick = true, -- 2.1 raid summons: whisper the raider, raid line "click the portal"
 }

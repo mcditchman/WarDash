@@ -272,23 +272,24 @@ function Mod.label(parent, words, x, y)
 	return t
 end
 
--- Buttons side by side that choose what the page shows: { id, words, width }. The one in front is white with a gold line.
-function Mod.switch(parent, f, choices, pick)
+-- The game's top tabs, standing on the edge of the window's inset: { id, words }. They choose what the page shows.
+function Mod.switch(page, f, choices, pick, x)
 	local s = { buttons = {} }
+	page.tabPadding, page.minTabWidth = 15, 80 -- (the template reads these from its parent)
 	for i, c in ipairs(choices) do
-		local b = Mod.button(parent, c[2], c[3], function() pick(c[1]) end)
-		b:SetDisabledFontObject(GameFontHighlight)
-		if i == 1 then b:SetPoint("TOPLEFT", f, "TOPLEFT", 68, -31) else b:SetPoint("LEFT", s.buttons[i - 1], "RIGHT", 2, 0) end
-		b.line = b:CreateTexture(nil, "OVERLAY")
-		b.line:SetColorTexture(1, 0.82, 0, 0.9)
-		b.line:SetSize(c[3] - 12, 2)
-		b.line:SetPoint("TOP", b, "BOTTOM", 0, -1)
+		local b = CreateFrame("Button", nil, page, "PanelTopTabButtonTemplate")
+		b:SetText(c[2])
+		b:SetScript("OnClick", function()
+			if type(PlaySound) == "function" and SOUNDKIT and W.db and W.db.sound ~= false then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
+			W.Safe("tab", pick, c[1])
+		end)
+		PanelTemplates_TabResize(b, page.tabPadding, nil, page.minTabWidth)
+		if i == 1 then b:SetPoint("BOTTOMLEFT", f.Inset, "TOPLEFT", x or 64, 0) else b:SetPoint("LEFT", s.buttons[i - 1], "RIGHT", 3, 0) end
 		b.id, s.buttons[i] = c[1], b
 	end
 	function s.Sync(id)
 		for _, b in ipairs(s.buttons) do
-			b:SetEnabled(b.id ~= id)
-			b.line:SetShown(b.id == id)
+			if b.id == id then PanelTemplates_SelectTab(b) else PanelTemplates_DeselectTab(b) end
 		end
 	end
 	function s.SetShown(on) for _, b in ipairs(s.buttons) do b:SetShown(on) end end
@@ -301,6 +302,7 @@ function Mod.edit(parent, w, save)
 	e:SetSize(w, 20)
 	e:SetAutoFocus(false)
 	e:SetMaxLetters(48)
+	e:SetFontObject(GameFontHighlight) -- (the template has the chat's font)
 	e.saved = ""
 	local function commit()
 		local text = strtrim(e:GetText() or "")

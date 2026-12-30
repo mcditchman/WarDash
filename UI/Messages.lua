@@ -18,7 +18,7 @@ local function line(kind) return { get = function() return DR.LineOn(kind) end, 
 local SECTIONS = W.LWords(function() return {
 	{ "all", W.L["When you take a summon"] },
 	{ "sell", W.L["When you summon others"] },
-	{ "mage", W.L["When you deliver food"] },
+	{ "mage", W.L["When you sell food or portals"] },
 } end)
 
 -- { kind, its section, name, when it goes, the {words} worth offering (Core.Messages has its own), the switch that sends it }
@@ -38,7 +38,8 @@ local KINDS = W.LWords(function() return {
 	{ "thanks", "sell", W.L["Thanks for paying"], W.L["Whispered with your click, when a rider has paid."], { "name", "dest", "paid", "service" } },
 	{ "tip", "sell", W.L["Thanks for the tip"], W.L["Whispered with your click, when a rider paid more than your price."], { "name", "dest", "paid", "service" } },
 	{ "refuse", "sell", W.L["Blocked player"], W.L["Whispered with your click, to a player on your blocked list who asks again."], { "name", "reason", "service" } },
-	{ "foodad", "mage", W.L["Food and water advert"], W.L["Posted in public chat when you click Advertise. It always starts with [Wuber Eats]."] },
+	{ "foodad", "mage", W.L["Food and water advert"], W.L["Posted in public chat when you click Advertise."] },
+	{ "portalad", "mage", W.L["Portal advert"], W.L["Posted in public chat when you click Advertise."] },
 	{ "thankyou", "all", W.L["Thank-you to my Warlock"], W.L["Whispered by itself, after a ride you paid for."], nil,
 		{ get = function() return W.db.thankWhisper == true end, set = function(on) W.db.thankWhisper = on W.Fire("SETTINGS", "thankWhisper") end } },
 	{ "cancel", "all", W.L["Ride cancelled"], W.L["Whispered to your Warlock when you click Cancel Ride."] },
@@ -47,13 +48,13 @@ local ABOUT = W.LWords(function() return {
 	name = W.L["the rider's name"], dest = W.L["where you summon to"], price = W.L["your price"], service = W.L["the name riders see"],
 	guild = W.L["your guild"], keyword = W.L["the word riders whisper you"], paid = W.L["what they paid"], due = W.L["what they still owe"],
 	reason = W.L["why they are blocked"], payto = W.L["who gets the gold"], places = W.L["every place you summon to"],
-	driver = W.L["the Warlock's name"], request = W.L["what they whisper back to you"],
+	cities = W.L["the cities you ticked"], driver = W.L["the Warlock's name"], request = W.L["what they whisper back to you"],
 } end)
 
 function Mod.Kinds()
 	local out = {}
 	for i, k in ipairs(KINDS) do
-		out[i] = { key = k[1], section = k[2], order = i, label = k[3], when = k[4], words = k[5] or M.KINDS[k[1]].words, auto = k[6], ours = M.KINDS[k[1]] ~= nil }
+		out[i] = { key = k[1], section = k[2], order = i, label = k[3], when = k[4], words = k[5] or M.KINDS[k[1]].words, auto = k[6], ours = M.KINDS[k[1]] ~= nil, ours_max = M.KINDS[k[1]] and M.KINDS[k[1]].max }
 	end
 	return out
 end
@@ -85,15 +86,12 @@ local function preview(k, words)
 	if k.ours then
 		local dest = DR.Dest()
 		local place = W.ExactPlace(dest)
-		local t = W.Clean(M.Fill(words, { dest = dest, request = "summon " .. (place and place.short or dest), driver = "Bea",
-			price = W.Money(k.key == "foodad" and Eats.Fee() or DR.EffectivePrice()) }), 400)
-		return k.key == "foodad" and "[Wuber Eats] " .. t or t
+		return W.Clean(M.Fill(words, { dest = dest, request = "summon " .. (place and place.short or dest), driver = "Bea", cities = W.Portals.AdvertCities(),
+			price = W.Money(k.key == "foodad" and Eats.Fee() or k.key == "portalad" and W.Portals.Price() or DR.EffectivePrice()) }), 400)
 	end
 	local paid = k.key == "tip" and math.floor(fare * 1.2) or k.key == "short" and math.floor(fare * 0.6) or fare
-	local t = DR.Text(k.key, { name = "Dan Rider", key = "dan rider", price = fare, paid = paid, state = "arrived",
+	return DR.Text(k.key, { name = "Dan Rider", key = "dan rider", price = fare, paid = paid, state = "arrived",
 		reason = W.L["you left without paying last time"], summoner = W.Me() }, words)
-	if k.key ~= "advert" then return t end
-	return (DR.EffectivePrice() < W.MIN_PRICE and "[WarDash]" or W.ADVERT_TAG) .. " " .. t
 end
 
 -- A {word} nothing fills in would be sent as it stands.
@@ -248,7 +246,7 @@ function Mod.draw(p)
 	p.when:SetText(k.when)
 	local shown = words:find("%S") and words or default(k)
 	local read = preview(k, shown)
-	local max = k.key == "advert" and DR.ADVERT_MAX + 10 or k.key == "foodad" and M.KINDS.foodad.max + 13 or DR.TEXT_MAX
+	local max = k.key == "advert" and DR.ADVERT_MAX or k.ours and k.ours_max or DR.TEXT_MAX
 	p.read:SetText(read)
 	p.count:SetText(#read .. " / " .. max)
 	if #read > max then p.count:SetTextColor(1, 0.3, 0.3) else p.count:SetTextColor(0.7, 0.7, 0.7) end

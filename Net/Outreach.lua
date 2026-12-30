@@ -1,9 +1,9 @@
 -- Module: Net.Outreach
 -- Purpose: Adverts in public chat ([Wuber] lines, W.AdvertPlan, W.HeardChatLine, [Book] chat link); no community
 --   invites (forbidden in this client since round 12: CX.tickInvites is a no-op).
--- API: W.ADVERT_TAG, W.ADVERT_GAP, W.ADVERT_CHANNELS, W.net.advertsHeard, W.net.advertsPosted,
---   W.AdvertText, W.ChannelBase, W.AdvertChannel, W.AdvertWait, W.AdvertWords,
---   W.AdvertOwnText, W.AdvertPlan, W.AdvertPosted, W.HeardChatLine, W.BookChatFilter, W.BookLinkClick, W.NetStatus,
+-- API: W.ADVERT_TAG, W.net.advertsHeard, W.net.advertsPosted,
+--   W.AdvertText, W.ChannelBase, W.AdvertWords,
+--   W.AdvertOwnText, W.AdvertPlan, W.HeardChatLine, W.BookChatFilter, W.BookLinkClick, W.NetStatus,
 --   W.NetStatusLines, CX.tickInvites, NETK.{ADVERT_MAX}
 -- Internals: (none)
 -- Uses: Net.Base, Net.Community, Net.Favourites, Net.Discovery
@@ -18,8 +18,8 @@
 ---------------------------------------------------------------------------
 -- A driver may post ONE public line when he goes online (Settings "Post an advert when I go
 -- online") or with the Drive tab's Advertise pill - only by his own click on a secure macro
--- button (UI.lua), never in combat, at most once per 15 min:
---   "[Wuber] Selling summons to Undercity, 50s. Pay after you land. /w me or get the Wuber addon. Warlocks: it sells for you too."
+-- button, never in combat, one line for each click (Net.Adverts says where):
+--   "Selling summons to Undercity, 50s. Pay after you land. /w me."
 -- In: a line with the tag "[Wuber]" (any case) in a public channel, /say or /yell makes its
 -- sender a name to ask (an unconfirmed name, or a known driver asked again soon): we whisper
 -- a Q within the usual caps and list him only when he answers with his own D. The line
@@ -48,13 +48,8 @@ local amFounder = W.AmFounder
 local plain, str, num = W.Plain, W.Str, W.Num
 
 do
-W.ADVERT_TAG = "[Wuber]"
--- (WarDash) A fare under the shared network's lowest is only bookable with WarDash: its advert says so, and Wuber does not read it.
-local function tagFor(price) return price < W.MIN_PRICE and "[WarDash]" or W.ADVERT_TAG end
-W.ADVERT_GAP = 900
+W.ADVERT_TAG = "[Wuber]" -- (read in other players' lines; WarDash's own adverts have no tag)
 NETK.ADVERT_MAX = 200
-local ADVERT_CHANNELS = { "services", "trade", "lookingforgroup", "general" }
-W.ADVERT_CHANNELS = ADVERT_CHANNELS
 W.net.advertsHeard = 0  -- tagged lines heard this session
 W.net.advertsPosted = 0
 
@@ -75,7 +70,7 @@ function W.AdvertText(dest, price, wuberHour)
 		else
 			body = "It's gone 4:20pm, it's WYFT HOUR! Summons " .. W.Money(price)
 		end
-		return W.Clean(tagFor(price) .. " " .. body, NETK.ADVERT_MAX)
+		return W.Clean(body, NETK.ADVERT_MAX)
 	end
 	local head
 	if d ~= "" and d ~= "Unknown" then
@@ -83,7 +78,7 @@ function W.AdvertText(dest, price, wuberHour)
 	else
 		head = "Selling summons, " .. W.Money(price)
 	end
-	return W.Clean(tagFor(price) .. " " .. head .. DEFAULT_TAIL, NETK.ADVERT_MAX)
+	return W.Clean(head .. DEFAULT_TAIL, NETK.ADVERT_MAX)
 end
 
 -- The game names its own channels in the client's language: "Allgemein - Dalaran" on a German
@@ -124,59 +119,6 @@ local function channelBase(name)
 end
 W.ChannelBase = channelBase
 
-local function pack(...) return { n = select("#", ...), ... } end
-
--- Where an advert goes: Services when joined and in a capital, else Trade, else
--- LookingForGroup, else General (by name, through GetChannelList / GetChannelName, guarded).
--- Returns index, name, base; nil when none is joined.
-function W.AdvertChannel()
-	local found = {}
-	local function note(id, name, disabled)
-		id = num(id)
-		if not id or id <= 0 or plain(disabled) == true then return end
-		local base = channelBase(name)
-		if base and not found[base] then found[base] = { index = id, name = str(name) or base } end
-	end
-	local listed = false
-	if type(GetChannelList) == "function" then
-		local res = pack(pcall(GetChannelList))
-		if res[1] then
-			listed = true
-			for i = 2, res.n, 3 do note(res[i], res[i + 1], res[i + 2]) end
-		end
-	end
-	-- GetChannelName has no disabled flag: ask it only when the list is missing or failed
-	if not listed and next(found) == nil and type(GetChannelName) == "function" then
-		for i = 1, 10 do
-			local ok, id, name = pcall(GetChannelName, i)
-			if ok then note(id, name) end
-		end
-	end
-	local capital = false
-	if found.services then
-		local okd, _, place = pcall(W.DestHere)
-		capital = okd and type(place) == "table" and place.kind == "city"
-	end
-	for _, base in ipairs(ADVERT_CHANNELS) do
-		local c = found[base]
-		if c and (base ~= "services" or capital) then return c.index, c.name, base end
-	end
-	return nil
-end
-
--- Seconds until the next advert may go (0: now).
-function W.AdvertWait()
-	local t = num(call(time))
-	local at = num(db().advertAt)
-	local left = 0
-	if at and t then
-		if at > t + 60 then db().advertAt = t at = t end -- the clock went back a lot: start again
-		left = W.ADVERT_GAP - (t - at)
-	end
-	local s = W.net.advertNow
-	if s then left = math.max(left, W.ADVERT_GAP - (now() - s)) end
-	return math.max(0, math.floor(left + 0.5))
-end
 
 -- The driver's own advert line (2.0, the driver engine's "My advert line"): the tag always
 -- first, no links or codes, at most 200 bytes. Returns the line, or nil and why ("text":
@@ -226,7 +168,7 @@ function W.AdvertOwnText(text)
 		if fare then break end
 	end
 	if fare and not (W.SentenceSpam and W.SentenceSpam((dest or "") .. " " .. fare)) then
-		return W.Clean(W.ADVERT_TAG .. " " .. t, NETK.ADVERT_MAX + #W.ADVERT_TAG + 1)
+		return W.Clean(t, NETK.ADVERT_MAX)
 	end
 	-- (2.9.1) WUBER HOUR default line (always English): validate W.SentenceSpam on dest only
 	local whDest, whFare = t:match("^It's gone 4:20pm, it's WYFT HOUR! Summons to (.-) ([%w ]+)$")
@@ -236,69 +178,29 @@ function W.AdvertOwnText(text)
 	end
 	if whFare then
 		if whDest and W.SentenceSpam and W.SentenceSpam(whDest) then return nil, "spam", W.SentenceSpam(whDest) end
-		return W.Clean(W.ADVERT_TAG .. " " .. t, NETK.ADVERT_MAX + #W.ADVERT_TAG + 1)
+		return W.Clean(t, NETK.ADVERT_MAX)
 	end
 	-- (the spam check reads the driver's own words, not what Wuber
 	-- filled in: the guild's name, the service name and the fare never trip it)
 	local why = W.SentenceSpam and W.SentenceSpam((W.AdvertWords(t):gsub("[Ss]elling summons", " ")), true)
 	if why and why ~= "letters" then return nil, "spam", why end
-	-- the editor's limit counts the driver's own words; the tag and its space go in front on top of it
-	return W.Clean(W.ADVERT_TAG .. " " .. t, NETK.ADVERT_MAX + #W.ADVERT_TAG + 1)
+	return W.Clean(t, NETK.ADVERT_MAX)
 end
 
--- A joined channel by its number: index, name, base; nil when that number is not joined.
-local function channelByIndex(index)
-	index = localInt(index)
-	if not index or index <= 0 or type(GetChannelName) ~= "function" then return nil end
-	local ok, id, name = pcall(GetChannelName, index)
-	id = ok and num(id) or nil
-	if not id or id <= 0 then return nil end
-	name = str(name)
-	if not name or isOurChannel(name) then return nil end
-	return id, name, channelBase(name) or name
-end
-
--- What a click would post now: { macro = "/2 [Wuber] ...", text, channel, index, base }, or
--- nil and why: "combat", "wait" (and the seconds left), "channel" (none joined), "text",
--- "spam" (and W.SpamReason's reason). opts (2.0, optional): text = the driver's own line
--- (W.AdvertOwnText: tag added, spam-checked); channel = a channel number to post in (the
--- engine picks the joined advert channel posted to longest ago); a number that is not
--- joined falls back to W.AdvertChannel().
+-- What a click would post now (Net.Adverts: { macro = "/2 ...", text, channel, id, label }), or nil and why: "combat", "none",
+-- "channel", "text", "spam" (and W.SpamReason's reason). opts.text = the driver's own line (W.AdvertOwnText: spam-checked).
 function W.AdvertPlan(dest, price, opts)
-	if W.InCombat() then return nil, "combat" end
 	local own = W.DriverBeacon()
 	if own and own.only then return nil, "test" end -- the test addon's test mode: never in public
-	local wait = W.AdvertWait()
-	if wait > 0 then return nil, "wait", wait end
-	opts = type(opts) == "table" and opts or {}
-	local idx, cname, base
-	if opts.channel ~= nil then idx, cname, base = channelByIndex(opts.channel) end
-	if not idx then idx, cname, base = W.AdvertChannel() end
-	if not idx then return nil, "channel" end
-	local text
-	if opts.text ~= nil and opts.text ~= "" then
+	local text = type(opts) == "table" and opts.text or nil
+	if text ~= nil and text ~= "" then
 		local why, reason
-		text, why, reason = W.AdvertOwnText(opts.text)
+		text, why, reason = W.AdvertOwnText(text)
 		if not text then return nil, why, reason end
-		local tag, new = W.ADVERT_TAG, tagFor(localInt(price) or W.MIN_PRICE)
-		if new ~= tag and text:sub(1, #tag) == tag then text = new .. text:sub(#tag + 1) end
 	else
 		text = W.AdvertText(dest, price)
 	end
-	if text == "" or text:find("[|\r\n]") then return nil, "text" end
-	return { macro = "/" .. idx .. " " .. text, text = text, channel = cname, index = idx, base = base }
-end
-
--- The secure button posted plan's line: starts the 15 min wait. Fires "ADVERT" ("posted",
--- channel, text).
-function W.AdvertPosted(plan)
-	if type(plan) ~= "table" then return false end
-	db().advertAt = num(call(time))
-	W.net.advertNow = now()
-	W.net.advertsPosted = W.net.advertsPosted + 1
-	W.Debug("advert", "posted in " .. tostring(plan.channel) .. ": " .. tostring(plan.text))
-	W.Fire("ADVERT", "posted", plan.channel, plan.text)
-	return true
+	return W.Adverts.Plan(text)
 end
 
 -- The mention path (see the header): session memory only, nothing saved.
@@ -493,8 +395,8 @@ end)
 W.On("CHAT_MSG_SAY", function(text, sender) heardChatLine(text, sender, nil, "say") end)
 W.On("CHAT_MSG_YELL", function(text, sender) heardChatLine(text, sender, nil, "yell") end)
 
--- Book from chat (2.6.3, 07): appends a violet [Book] link to [Wuber] adverts from confirmed
--- open drivers in W.drivers. Secret values pass untouched before any string work.
+-- Book from chat (2.6.3, 07): appends a violet [Book] link to adverts from confirmed
+-- open drivers in W.drivers and from Mages who list portals. Secret values pass untouched before any string work.
 local BOOK_LINK_PREFIX = "addon:wuber:book:"
 local BOOK_LINK_MARKER = "|Haddon:wuber:book:"
 local BOOK_CHAT_EVENTS = { CHAT_MSG_CHANNEL = true, CHAT_MSG_SAY = true, CHAT_MSG_YELL = true }
@@ -512,7 +414,9 @@ local function bookChatFilter(_, event, text, sender, ...)
 	if s:find(BOOK_LINK_MARKER, 1, true) then return false, text, sender, ... end
 	local low = s:lower()
 	if low:find("[wuber eats]", 1, true) then return false, text, sender, ... end
-	if not low:find("[wuber]", 1, true) then return false, text, sender, ... end
+	-- (WarDash) no tag is needed: a line about summons or portals from somebody known to sell them, and not one who asks for a ride
+	local summons, portals = low:find("[wuber]", 1, true) or low:find("summon", 1, true), low:find("portal", 1, true)
+	if not (summons or portals) or low:find("^%s*wtb%f[%A]") or low:find("^%s*lf%f[%A]") or low:find("?", 1, true) then return false, text, sender, ... end
 	if event == "CHAT_MSG_CHANNEL" then
 		local _, chanName, _, _, _, _, chanBase = ...
 		if isOurChannel(chanName) or isOurChannel(chanBase) then return false, text, sender, ... end
@@ -524,8 +428,10 @@ local function bookChatFilter(_, event, text, sender, ...)
 	if not key or key == myKey() or key == "?" then return false, text, sender, ... end
 	if W.IsHidden(key) then return false, text, sender, ... end
 	local d = type(W.drivers) == "table" and W.drivers[key] or nil
-	if type(d) ~= "table" or d.state ~= "open" then return false, text, sender, ... end
-	local link = bookColor() .. "|H" .. BOOK_LINK_PREFIX .. key .. "|h[" .. W.L["Book"] .. "]|h|r"
+	local mage = portals and W.Portals and W.Portals.Sellers()[key] or nil
+	if summons and type(d) == "table" and d.state == "open" then mage = nil
+	elseif not (mage and mage.state == "open") then return false, text, sender, ... end
+	local link = bookColor() .. "|H" .. BOOK_LINK_PREFIX .. (mage and "portal:" or "") .. key .. "|h[" .. W.L["Book"] .. "]|h|r"
 	return false, s .. " " .. link, sender, ...
 end
 W.BookChatFilter = bookChatFilter
@@ -535,7 +441,8 @@ local function onBookLinkClick(link)
 	if not raw then return false end
 	local key = raw:match("^addon:wuber:book:(.+)$")
 	if not key or key == "" then return false end
-	key = W.Key(key)
+	local mage = key:match("^portal:(.+)$")
+	key = W.Key(mage or key)
 	if not key or key == "?" then return false end
 	if W.InCombat() then
 		if W.UI and type(W.UI.Toast) == "function" then
@@ -544,7 +451,7 @@ local function onBookLinkClick(link)
 		return false
 	end
 	if not (W.UI and type(W.UI.Show) == "function") then return false end
-	W.Safe("book from chat", W.UI.Show, "confirm", key)
+	W.Safe("book from chat", W.UI.Show, mage and "portals" or "confirm", key)
 	return true
 end
 W.BookLinkClick = onBookLinkClick

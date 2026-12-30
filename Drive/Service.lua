@@ -1,7 +1,7 @@
 -- Module: Drive.Service
 -- Purpose: Open/pause, price, place, service, caster, summoners, who casts, soul shards, advert
 --   targets.
--- API: W.Drive, DR.refusals, DR.adPosted, DR.IsOpen, DR.Selling, DR.Mode, DR.RaidOn, DR.IsPaused,
+-- API: W.Drive, DR.refusals, DR.IsOpen, DR.Selling, DR.Mode, DR.RaidOn, DR.IsPaused,
 --   DR.AutoPauseReason, DR.AutoPauseLine, DR.AutoPauseCheck (driver auto pause),
 --   DR.CREW_NEED, DR.CREW_LINE, DR.CrewHere, DR.CrewShort, DR.CrewOffline (Open needs the crew, 2.4.8),
 --   DR.InviteMissingCrew, DR.CrewRefusalButtons (2.6.2: refusal buttons when crew is short),
@@ -17,7 +17,7 @@
 --   DR.SetOpen, DR.LeadOpen, DR.OpenedBy, DR.LeadSign, DR.LeadClosed, DR.OpenSaid (2.9.6: the leading crew Warlock's Open and Close), DR.LeadCasts (2.9.6: two captains, the leader summons first), DR.SetPaused, DR.LastRide, DR.SetLastRide, DR.UnfinishedCount, DR.LastRideOwed, DR.CheckLastRide, DR.SetPrice, DR.SetDest, DR.SetService, DR.SetCaster, DR.NameOf,
 --   DR.Summoners, DR.SetSummoners, DR.AddSummoner, DR.FillTurns, DR.RemoveSummoner, DR.SetOpt, DR.CastOrder,
 --   DR.MainCaster, DR.CanCast, DR.MayCast, DR.NextCaster, DR.Payee, DR.FareOpen, DR.PayeeHasApp, DR.WhoIs,
---   DR.TeamShards, DR.ShardsChanged, DR.AdTargets, DR.NextAd, DR.MarkAdvert, DR.AdvertDue,
+--   DR.TeamShards, DR.ShardsChanged, DR.AdvertDue,
 --   DR.AdvertText, DR.CheckAdvert
 -- Internals: myKey, o, AUTO_LINES, autoSeen, parkFrom, clickersOffline, onCallFrom, hasTwoCrew, crewOnCall, missingCrew,
 --   crewTurns, heldUp, knownShards, turnsShared, byShards, LINE_EVERY, lineTold, lineDue, AGAIN_EVERY,
@@ -51,7 +51,6 @@ local DR = W.Drive
 local plain, str, num = W.Plain, W.Str, W.Num
 
 DR.refusals = DR.refusals or {}
-DR.adPosted = DR.adPosted or {} -- [channel base, lower case] = GetTime() of the last post there
 
 local function o() return DR.opts() end
 local function myKey() return W.myKey end
@@ -1567,116 +1566,24 @@ W.On("BAG_UPDATE_DELAYED", function() if DR.on then DR.ShardsChanged() DR.AutoPa
 -- Adverts: which channel, and when
 ---------------------------------------------------------------------------
 
--- "2. Trade - City" -> "trade"; "Trade (Services) - City" -> "services".
-local function base(name)
-	if W.ChannelBase then return W.ChannelBase(name) end
-	local n = str(name)
-	if not n then return nil end
-	n = n:lower():gsub("^%d+%.%s*", "")
-	if n:find("^trade %(services%)") then return "services" end
-	return n:match("^(%a+)")
-end
-
-local joinedAt, joinedCache
--- The channels this character is in and may post to: { { index, name, base } }.
-local function joined()
-	local now = GetTime()
-	if joinedAt == now and joinedCache then return joinedCache end
-	local out = {}
-	if type(GetChannelList) ~= "function" then return out end
-	local list = { pcall(GetChannelList) }
-	if not list[1] then return out end
-	for i = 2, #list, 3 do
-		local id, name, off = num(list[i]), str(list[i + 1]), plain(list[i + 2])
-		if id and name and off ~= true then
-			out[#out + 1] = { index = id, name = name, base = base(name) or name:lower() }
-		end
-	end
-	joinedAt, joinedCache = now, out
-	return out
-end
-
--- Where adverts go, in opts.adChannels order (names or numbers), joined ones only.
-function DR.AdTargets()
-	local out, seen = {}, {}
-	local chans = joined()
-	local capital
-	for entry in tostring(o().adChannels or ""):gmatch("[^,]+") do
-		entry = entry:gsub("^%s+", ""):gsub("%s+$", "")
-		local n = tonumber(entry:match("^/?(%d+)$") or "")
-		for _, c in ipairs(chans) do
-			local hit
-			if n then
-				hit = c.index == n
-			elseif entry ~= "" then
-				local want = entry:lower():gsub("%s+", "")
-				hit = c.base == want or c.name:lower():gsub("%s+", ""):find(want, 1, true) ~= nil
-			end
-			if hit and c.base == "services" then
-				if capital == nil then
-					local ok, _, place = pcall(W.DestHere)
-					capital = ok and type(place) == "table" and place.kind == "city"
-				end
-				hit = capital
-			end
-			if hit and not seen[c.index] then
-				seen[c.index] = true
-				out[#out + 1] = c
-			end
-		end
-	end
-	return out
-end
-
--- The channel the next Advertise click posts to: the one posted to longest ago.
-function DR.NextAd()
-	local best, bestAt
-	for _, t in ipairs(DR.AdTargets()) do
-		local at = DR.adPosted[t.base] or -1e9
-		if not bestAt or at < bestAt then best, bestAt = t, at end
-	end
-	if not best then return nil end
-	return { index = best.index, name = best.name, base = best.base }
-end
-
-function DR.MarkAdvert(channelName)
-	local b = base(channelName) or (type(channelName) == "string" and channelName:lower()) or nil
-	if b then DR.adPosted[b] = GetTime() end
+-- Where adverts go is Net.Adverts' business (W.Adverts).
+W.Listen("ADVERT", function(what)
+	if what ~= "posted" then return end
+	DR.adPostedAt = GetTime()
 	DR.adReminded = nil
 	markWuberHourAdvert()
 	DR.Changed()
-end
-
--- Wuber's ADVERT "posted" (Net) is a post too.
-W.Listen("ADVERT", function(what, channel)
-	if what ~= "posted" then return end
-	local name = channel
-	if type(channel) == "number" then
-		for _, c in ipairs(joined()) do if c.index == channel then name = c.name end end
-	end
-	if type(name) == "string" then
-		DR.MarkAdvert(name)
-	else
-		DR.adReminded = nil
-		markWuberHourAdvert()
-		DR.Changed()
-	end
 end)
 
--- An advert is due: open and not paused, the leader's window, adEvery set, the network's
--- 15-minute gap over, and a channel not posted to for adEvery minutes. Never in raid mode.
+-- An advert is due: open and not paused, the leader's window, adEvery set, a ticked
+-- channel to post to, and nothing posted for adEvery minutes. Never in raid mode.
 function DR.AdvertDue()
 	local every = (tonumber(o().adEvery) or 0) * 60
 	if every <= 0 or not DR.Selling() or DR.IsPaused() or not DR.IsLeader() or DR.Role() ~= "driver" then return false end
 	if DR.CrewStops() then return false end -- (2.4.8) the crew is not complete: not listed anywhere
 	if DR.ShardsShort() then return false end -- (2.9.26) nobody could be summoned
 	if DR.AutoPauseReason() == "dead" then return false end -- (2.9.29) nor now
-	if W.AdvertWait and W.AdvertWait() > 0 then return false end
-	local now = GetTime()
-	for _, t in ipairs(DR.AdTargets()) do
-		if now - (DR.adPosted[t.base] or -1e9) >= every then return true end
-	end
-	return false
+	return W.Adverts.Next() ~= nil and GetTime() - (DR.adPostedAt or -1e9) >= every
 end
 
 -- The driver's advert line: their own "advert" message when they wrote one, else Wuber's
@@ -1700,7 +1607,7 @@ function DR.AdvertText()
 end
 
 -- (3045 answer 4) Wuber's own advert line as the driver would see it in the editor: the line
--- DR.AdvertText posts when no own words are saved, without the [Wuber] tag Wuber adds in front. "" when none.
+-- DR.AdvertText posts when no own words are saved, "" when none.
 function DR.DefaultAdvertLine()
 	if not W.AdvertText then return "" end
 	local dest = DR.Dest and DR.Dest() or ""
@@ -1708,8 +1615,6 @@ function DR.DefaultAdvertLine()
 	local wh = DR.WuberHourActive() == true
 	local ok, text = pcall(W.AdvertText, dest, DR.EffectivePrice(), wh)
 	if not ok or type(text) ~= "string" then return "" end
-	local tag = W.ADVERT_TAG or "[Wuber]"
-	if text:sub(1, #tag) == tag then text = text:sub(#tag + 1):gsub("^%s+", "") end
 	return text
 end
 
@@ -1721,8 +1626,8 @@ function DR.CheckAdvert()
 	DR.adDue = due or nil
 	if due and not DR.adReminded then
 		DR.adReminded = true
-		local t = DR.NextAd()
-		if t then DR.Alert(W.Lf("Time to advertise in %s: tap Advertise.", t.name), "advert")
+		local t = W.Adverts.Next()
+		if t then DR.Alert(W.Lf("Time to advertise in %s: tap Advertise.", t.label), "advert")
 		else DR.Alert(W.L["Time to advertise: tap Advertise."], "advert") end
 	end
 	if not due then DR.adReminded = nil end

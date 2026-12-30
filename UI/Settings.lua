@@ -100,7 +100,7 @@ end
 Win.Page({ id = "settings", label = W.L["Settings"], icon = "Trade_Engineering",
 	build = function(page, f)
 		page.options, page.messages = buildOptions(page), Messages.build(page)
-		page.half = KitMod.switch(page, f, { { false, W.L["Options"], 90 }, { true, W.L["Messages"], 90 } }, function(on) Mod.ShowMessages(on) Win.Refresh() end)
+		page.half = KitMod.switch(page, f, { { false, W.L["Options"] }, { true, W.L["Messages"] } }, function(on) Mod.ShowMessages(on) Win.Refresh() end)
 		page.toOptions, page.toMessages = page.half.buttons[1], page.half.buttons[2]
 	end,
 	draw = function(page)

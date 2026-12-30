@@ -162,10 +162,11 @@ end
 ---------------------------------------------------------------------------
 
 UI.IsShown, UI.Looking = Mod.IsShown, Mod.IsShown
--- UI.Show(screen, arg): "confirm" with a Warlock's key ([Book] in chat); anything else is a tab
+-- UI.Show(screen, arg): "confirm" with a Warlock's key or "portals" with a Mage's ([Book] in chat); anything else is a tab
 local TAB = { drive = "services", settings = "settings", trips = "history" }
 function UI.Show(screen, arg)
 	if screen == "confirm" and arg then return W.Mod("UI.Travel").ShowDriver(arg) end
+	if screen == "portals" and arg then return W.Mod("UI.Travel").ShowMage(arg) end
 	Mod.Show(TAB[screen] or "travel")
 end
 function UI.ShowDrive() Mod.Show("services") return true end

@@ -529,11 +529,14 @@ on("UI_ERROR_MESSAGE", onError)
 Eats.On("g", heardG)
 Mod.heardG, Mod.check = heardG, check
 
--- the Mage's own delivered count (any proof), once per order
+-- the Mage's own delivered count (any proof) and both sides' History, once per order
 W.Listen("EATS", function(what, id)
 	if what ~= "delivered" then return end
 	Eats.Safe("handover-tally", function()
 		local o = Eats.Order(id)
-		if o and o.role == "mage" then bump("delivered") end
+		if not o then return end
+		if o.role == "mage" then bump("delivered") end
+		W.AddDeal({ at = time(), kind = "food", who = o.role == "mage" and o.buyerName or o.mageName, dest = W.Mod("Eats.Order").zoneName(o.map),
+			paid = W.Num(o.fee) or 0, gave = o.role == "mage" or nil })
 	end)
 end)

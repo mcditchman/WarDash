@@ -1,11 +1,12 @@
 # WarDash
 
-Summons, portals, food and water for WoW Forever in one plain window. `/wardash` or `/wd` opens it.
+Summons, portals, food and water for WoW Forever in the classic look and feel. `/wardash` or `/wd` opens it.
 
 - **Travel**: every Warlock's summon and every Mage's portal, filtered by place and sorted by price. `/wd ratchet` filters straight away. After a request a small window follows the trip step by step; it can be dragged and closed, and the minimap button brings it back. Click the star on a row to keep that player at the top.
 - **Provisions**: Mages who deliver conjured water and food.
-- **My Services**: list yourself, as a Warlock (price, place, clickers, riders) or as a Mage (food and water, or portals).
-- **History** and **Settings**. Settings also has **Messages**: every whisper and advert WarDash writes for you, to change in your own words. The request whisper ("WTB summon to ... for ...") is fixed, because the Warlock's addon reads it.
+- **My Services**: list yourself, as a Warlock (price, place, clickers, riders) or as a Mage (food and water, or portals). Advertise posts one line for each click, in one channel after the other of those you tick beside it.
+- **History**: everything you bought or sold in one list, filtered by side and type, with what you spent and earned in all.
+- **Settings**, which also has **Messages**: every whisper and advert WarDash writes for you, to change in your own words. The request whisper ("WTB summon to ... for ...") is fixed, because the Warlock's addon reads it.
 
 It speaks on two networks at once:
 

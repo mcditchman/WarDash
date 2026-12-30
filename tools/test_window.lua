@@ -119,7 +119,7 @@ local function fits(what, p)
 	-- no two controls of the page lie on each other, and the status line ends before the buttons
 	local on = {}
 	for _, o in ipairs(G.all) do
-		local control = o._kind == "Button" and o._text and o._template == "UIPanelButtonTemplate" or o._kind == "EditBox" or o._kind == "CheckButton" or o._kind == "DropdownButton"
+		local control = o._kind == "Button" and o._text and (o._template == "UIPanelButtonTemplate" or o._template == "PanelTopTabButtonTemplate") or o._kind == "EditBox" or o._kind == "CheckButton" or o._kind == "DropdownButton"
 		local up = o
 		while up and up ~= f do up = up._parent end
 		if (control or o == f.status) and up and o:IsVisible() then on[#on + 1] = o end
@@ -330,7 +330,7 @@ if CLASS == "WARLOCK" then
 	check("the price is saved", DR.char().price, 15000)
 	p.dest:SetText("Ratchet") p.dest:Run("OnEnterPressed") run(0.5)
 	check("the place is saved", DR.Dest(), "Ratchet")
-	p.open:Click() run(0.5)
+	p.open:Choose("Open") run(0.5)
 	check("no clickers: not open", DR.IsOpen(), false) print("     " .. f.status:GetText())
 	grown = true
 	G.event("GROUP_ROSTER_UPDATE") run(2)
@@ -340,7 +340,7 @@ if CLASS == "WARLOCK" then
 	end
 	print("     crew: " .. p.crewText:GetText())
 	check("two clickers", #DR.Crew(), 3)
-	p.open:Click() run(1)
+	p.open:Choose("Open") run(1)
 	check("open", DR.IsOpen()) print("     " .. f.status:GetText() .. " / " .. tostring(p.warn:GetText()))
 	check("listed on the network at that price", W.Char().price, 15000)
 	check("the big button is on the screen", DR.button and DR.button:IsShown()) print("     " .. tostring(DR.button.title:GetText()) .. " / " .. tostring(DR.button.sub:GetText()))
@@ -351,33 +351,65 @@ if CLASS == "WARLOCK" then
 	check("and can be removed", p.drop:IsEnabled())
 	p.drop:Click() run(1)
 	check("removed", next(DR.customers) == nil or #DR.Sorted() == 0)
+	DR.Request("Rider Two", "manual", "wtb summon ratchet") DR.Request("Rider Three", "manual", "wtb summon ratchet") run(1)
+	for _, c in ipairs(DR.Sorted()) do if c.state == "lead" then DR.Invite(c) end end run(1)
+	p.list.rows[2]:Click() run(3)
+	check("the second rider stays picked", p.list.selected, p.list.data[2].key)
+	local two = DR.customers[p.list.selected]
+	print("     " .. two.name .. " " .. two.state .. " owes " .. DR.Due(two))
+	check("one in line can't be marked as paid, only removed", p.drop:IsEnabled() and not p.paid:IsEnabled())
+	two.state = "arrived" Win.Refresh() run(0.2)
+	check("one who arrived can", p.paid:IsEnabled())
+	local rides = DR.session.rides
+	p.paid:Click() run(0.2)
+	local r for _, x in ipairs(p.list.data) do if x.key == two.key then r = x end end
+	check("then the row says so, owes nothing and the button is off", (r and r.status .. r.due or "gone") .. tostring(p.paid:IsEnabled()), "Paid0false")
+	check("and the ride is counted", DR.session.rides, rides + 1)
+	for _, c in ipairs(DR.Sorted()) do DR.Do("DROP", c.name) end run(1)
 	run(1)
-	GetChannelList = function() return 2, "Trade - City", false end
-	GetChannelName = function(n) if n == 2 or n == "Trade - City" then return 2, "Trade - City", 0 end return 0 end
+	GetChannelList = function() return 1, "General - Tanaris", false, 2, "Trade - City", false, 4, "LocalDefense", false, 5, "WarDashRideA", false, 6, "MyGuildies", false, 7, "Trade (Services) - City", false end
 	run(2)
 	local line = press("WarDashAdvertButton")
-	check("a public advert, only from a click", line:match("^/2 ") ~= nil) print("     " .. line .. " / " .. f.status:GetText())
-	run(1) check("then none for 15 minutes", _G.WarDashAdvertButton:IsShown(), false)
-	p.pause:SetChecked(true) p.pause:Run("OnClick") run(0.5)
+	check("a public advert, only from a click", line, "/2 Selling summons to " .. DR.Dest() .. ", " .. W.Money(DR.EffectivePrice()) .. ". Pay after you land. /w me.") print("     " .. f.status:GetText())
+	run(0.2) check("and at once another", press("WarDashAdvertButton"):match("^/2 ") ~= nil)
+	local function menu() local t = {} for i, m in ipairs(p.where:Open()) do t[i] = (m.on and "+" or "") .. m.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end return table.concat(t, ", ") end
+	check("the channels to choose from", menu(), "Yell, Say, General, +Trade, +Services (not here), +LFG (not here), MyGuildies")
+	local function tick(name) for _, m in ipairs(p.where:Open()) do if m.text:find(name, 1, true) then m.pick() end end run(0.3) end
+	tick("Yell") tick("General")
+	local went = {}
+	for i = 1, 4 do went[i] = press("WarDashAdvertButton"):match("^/%S+") run(0.1) end
+	check("one after the other", table.concat(went, " "), "/y /1 /2 /y")
+	check("it says where, and what is next", f.status:GetText() .. " | " .. p.where._default, "Posted in Yell. Next: General. | Next: General")
+	tick("Yell") tick("General") tick("Trade") tick("My")
+	check("a channel of the player's own", press("WarDashAdvertButton"):match("^/%S+"), "/6")
+	GetChannelList = function() return 1, "General - Tanaris", false end run(1.5)
+	check("none of them here: nothing is posted", _G.WarDashAdvertButton:IsShown(), false)
+	p.advert:Click() check("and it says so", f.status:GetText(), "You're in none of your ticked channels here.")
+	check("one that was left can be unticked", menu(), "Yell, Say, General, Trade (not here), +Services (not here), +LFG (not here), +myguildies (not here)")
+	tick("myg") tick("Services") tick("LFG") check("nothing ticked", p.where._default, "Pick channels") fits("advert", p)
+	tick("Yell")
+	W.Char().price = 1000 run(1.5) check("a cheap fare has no tag either", press("WarDashAdvertButton"):match("^/y Selling summons to ") ~= nil) W.Char().price = 15000
+	W.db.adPlaces = nil run(1.5)
+	p.open:Choose("Paused") run(0.5)
 	check("paused", DR.IsPaused())
-	p.pause:SetChecked(false) p.pause:Run("OnClick") run(0.5)
+	check("the menu says so", p.open._default:find("Paused", 1, true) ~= nil) p.open:Choose("Open") run(0.5) check("and open again", DR.IsPaused(), false)
 	-- a fight while open: nothing protected is touched, the button is emptied
 	G.event("PLAYER_REGEN_DISABLED") G.fight(true) run(1)
 	check("the big button holds nothing in a fight", DR.button._attr.macrotext == nil)
 	G.fight(false) G.event("PLAYER_REGEN_ENABLED") run(1)
-	p.open:Click() run(1)
+	p.open:Choose("Closed") run(1)
 	check("closed", DR.IsOpen(), false)
 	run(1) check("the big button is gone", DR.button:IsShown(), false)
 	DR.db.log.rides[1] = "1700000000,15000,Rider One,Ratchet,t,15000"
-	Win.Show("history") W.Mod("UI.History").state.gave = true run(1.2)
-	check("a summon given is in History", page().list.data[1].who .. " " .. page().list.data[1].place .. " " .. page().list.data[1].paid, "Rider One Ratchet 15000")
+	Win.Show("history") run(1.2)
+	check("a summon given is in History", page().list.data[1].who .. " " .. page().list.data[1].place .. " " .. page().list.data[1].earned, "Rider One Ratchet 15000")
 elseif CLASS == "MAGE" then
 	local p = sv.mage
 	check("a Mage delivers", p:IsShown())
 	W.Eats.CanDeliver = function() return true end
 	p.fee:SetText("25s") p.fee:Run("OnEnterPressed") run(0.5)
 	check("the fee is saved", W.Eats.Fee(), 2500)
-	p.open:Click() run(1)
+	p.open:Choose("Open") run(1)
 	check("delivering", W.Eats.Delivering()) print("     " .. f.status:GetText())
 	local o = { id = "o1", state = "waiting", role = "mage", buyerName = "Hungry Bob", key = "hungry bob", fee = 2500, at = G.now(), rows = { { item = "w", stacks = 2 } }, items = { { item = "w", stacks = 2 } } }
 	local did
@@ -395,14 +427,40 @@ elseif CLASS == "MAGE" then
 	p.yes:Click() check("accept", did, "yes o1") run(1)
 	check("then target", press("WarDashTargetButton"), "/target Hungry Bob")
 	p.invite:Click() check("or invite", did, "invite o1")
+	W.Fire("EATS", "delivered", "o1")
+	check("a delivery is kept for History", W.Deals()[1].kind .. " " .. W.Deals()[1].who .. " " .. W.Deals()[1].paid .. " " .. tostring(W.Deals()[1].gave), "food Hungry Bob 2500 true")
+	W.db.deals, W.db.dealTotals = nil, nil
 	o.buyerName = "Bad|Name" check("a strange name is never put in a macro", press("WarDashTargetButton") == "") o.buyerName = "Hungry Bob"
 	p.no:Click() check("can't deliver", did, "cancel o1 c")
-	run(1) p.open:Click() run(0.5)
+	run(1) p.open:Choose("Closed") run(0.5)
 	check("stopped", W.Eats.Delivering(), false)
 	sv.gates:Click() run(0.5)
 	check("the switch shows portals", sv.portals:IsShown() and not sv.mage:IsShown() and not sv.gates:IsEnabled())
 	fits("portals", sv.portals) picture("portals", f)
-	sv.food:Click() run(0.5)
+	-- adverts: food, then portals, through the same channels
+	do
+		local P, spells = W.Portals, IsPlayerSpell
+		GetChannelList = function() return 1, "General - Tanaris", false, 2, "Trade - City", false end
+		check("no portal advert before they are offered", _G.WarDashPortalAdvertButton == nil or not _G.WarDashPortalAdvertButton:IsShown())
+		IsPlayerSpell = function(id) return id == 10059 or id == 11417 or id == 11416 or id == 11418 end
+		local item = C_Item C_Item = { GetItemCount = function() return 3 end }
+		sv.portals.open:Choose("Open") run(1)
+		check("portals are offered", P.On())
+		local line = press("WarDashPortalAdvertButton")
+		check("a portal advert", line, "/2 Selling portals to " .. (W.Faction() == "A" and "Stormwind and Ironforge" or "Orgrimmar and Undercity") .. ", " .. W.Money(P.Price()) .. " each. Whisper me.") print("     " .. f.status:GetText())
+		W.Messages.Set("portalad", "Ports to {cities} for {price}!") run(0.2)
+		check("in the Mage's own words", press("WarDashPortalAdvertButton"):match("^/2 Ports to .+ for .+!$") ~= nil) W.Messages.Set("portalad", nil)
+		fits("portals, open", sv.portals) picture("portalsad", f)
+		sv.portals.open:Choose("Closed") run(0.5) C_Item, IsPlayerSpell = item, spells
+		sv.food:Click() run(0.5) o = nil sv.mage.open:Choose("Open") run(1)
+		check("a food advert has no tag", press("WarDashFoodAdvertButton"), "/2 Conjured food & water, up to 6 stacks for 25s. I come to you. Whisper me.")
+		picture("foodad", f) sv.mage.open:Choose("Closed") run(0.5)
+	end
+end
+
+-- where adverts go
+if CLASS ~= "WARLOCK" then
+	GetChannelList = function() return 1, "General - Tanaris", false, 2, "Trade - City", false, 4, "LocalDefense", false, 6, "MyGuildies", false end
 end
 
 -- a Warlock asks this player to click
@@ -436,8 +494,8 @@ do
 	for _, r in ipairs(ms.list.data) do
 		if r.head then heads[#heads + 1] = r.label under[#heads] = 0 else under[#heads] = under[#heads] + 1 end
 	end
-	check("three sections on every character", table.concat(heads, ", "), CLASS == "MAGE" and "When you take a summon, When you deliver food, When you summon others" or "When you take a summon, When you summon others, When you deliver food")
-	check("and what is in them", table.concat(under, " "), CLASS == "MAGE" and "2 1 13" or "2 13 1")
+	check("three sections on every character", table.concat(heads, ", "), CLASS == "MAGE" and "When you take a summon, When you sell food or portals, When you summon others" or "When you take a summon, When you summon others, When you sell food or portals")
+	check("and what is in them", table.concat(under, " "), CLASS == "MAGE" and "2 2 13" or "2 13 2")
 	check("opens on a message of this class", Msg.state.kind, ({ WARLOCK = "advert", MAGE = "foodad" })[CLASS] or "thankyou")
 	ms.list.rows[2]:Click() run(0.5)
 	check("a click picks one", Msg.state.kind, "thankyou")
@@ -499,19 +557,66 @@ do
 	print("     " .. ms.edit:GetText() .. " -> " .. ms.read:GetText())
 	local fare = W.Char().price
 	W.Char().price = 1000 run(1.2)
-	check("a cheap advert shows the tag it is posted with", ms.read:GetText():match("^%[WarDash%] ") ~= nil)
+	check("a cheap advert has no tag", ms.read:GetText():match("^Selling summons to ") ~= nil)
 	W.Char().price = fare
 	W.Messages.Set("foodad", "Fresh bread, {price} a stack run")
-	check("the Mage's own advert keeps its tag", W.Eats.AdvertText(), "[Wuber Eats] Fresh bread, " .. W.Money(W.Eats.Fee()) .. " a stack run")
+	check("the Mage's own advert", W.Eats.AdvertText(), "Fresh bread, " .. W.Money(W.Eats.Fee()) .. " a stack run")
 	W.Messages.Set("foodad", nil)
+	check("gold selling is still refused", W.Messages.Set("portalad", "Selling gold, {price}"), false)
 end
 page().toOptions:Click() run(0.5)
 check("back to the options", page().options:IsShown() and not ms:IsShown())
 W.db.rides = { { at = 1700000000, driver = "Cheap Lock", dest = "Ratchet", price = 20000 } }
-Win.Show("history") W.Mod("UI.History").state.gave = false run(1.2)
-check("a summon taken is in History", page().list.data[1].who .. " " .. page().list.data[1].paid, "Cheap Lock 20000")
+W.db.totals = nil DR.db.log.rides[1] = "1700000100,15000,Rider One,Ratchet,t,15000" DR.db.stats.rides, DR.db.stats.copper = 1, 15000
+W.db.portals = { { at = 1700000200, who = "Gate Mage", dest = "Ironforge", paid = 12000 } } -- (kept by 0.5.0)
+W.AddDeal({ at = 1700000300, kind = "food", who = "Hungry Bob", dest = "Tanaris", paid = 2500, gave = true })
+W.AddDeal({ at = 1700000400, kind = "portal", who = "No Coin", dest = "Ironforge", gave = true })
+Win.Show("history") run(1.2)
+do
+	local p = page()
+	local function seen() local t = {} for i, r in ipairs(p.list.data) do t[i] = r.who:match("^%S+") .. ":" .. (r.spent and "-" .. r.spent or r.earned and "+" .. r.earned or "?") end return table.concat(t, " ") end
+	local function status() return (f.status:GetText():gsub("|T.-|t", "")) end
+	check("one list, newest first, both sides", seen(), "No:? Hungry:+2500 Gate:-12000 Rider:+15000 Cheap:-20000")
+	check("the old portals moved over", W.db.portals == nil and #W.Deals(), 3)
+	check("spent and earned", status(), "All time. Spent: 3g 20s (2 bought)   Earned: 1g 75s (3 sold)")
+	fits("history", p) picture("trips", f)
+	p.side.buttons[2]:Click() run(0.5)
+	check("bought", seen() .. " / " .. status(), "Gate:-12000 Cheap:-20000 / All time. Spent: 3g 20s (2 bought)")
+	p.side.buttons[3]:Click() run(0.5)
+	check("sold", seen() .. " / " .. status(), "No:? Hungry:+2500 Rider:+15000 / All time. Earned: 1g 75s (3 sold)")
+	p.kind:Open()[4].pick() run(0.5)
+	check("sold food", seen() .. " / " .. status(), "Hungry:+2500 / All time. Earned: 25s (1 sold)")
+	p.side.buttons[2]:Click() run(0.5)
+	check("food bought: none, and a way back", p.list.offer:IsShown() and p.list.offer:GetText(), "Show Everything") fits("history, nothing", p)
+	p.list.offer:Click() run(0.5)
+	check("everything again", #p.list.data, 5)
+	p.list.heads[5]:Click() run(0.5) check("sorted by what was spent", p.list.data[1].spent ~= nil)
+	W.Mod("UI.History").state.sort.key, W.Mod("UI.History").state.sort.desc = "at", true
+end
 
-picture("trips", f)
+-- [Book] in chat, without a tag
+do
+	local function link(text, who) local _, t = W.BookChatFilter(nil, "CHAT_MSG_YELL", text, who) return (t:match("|Haddon:wuber:book:(.-)|h")) end
+	local name = cheap.name
+	check("an open Warlock's line gets the link", link("Selling summons to Ratchet, 2g. /w me.", name), cheap.key)
+	check("one with the old tag too", link("[Wuber] Taxi to Ratchet", name), cheap.key)
+	check("other talk doesn't", tostring(link("anyone for Stratholme", name)), "nil")
+	check("nor somebody who asks", tostring(link("WTB summon to Ratchet", name)) .. tostring(link("summon to Ratchet anyone?", name)), "nilnil")
+	check("nor a stranger", tostring(link("Selling summons to Ratchet", "Total Stranger")), "nil")
+	local P = W.Portals
+	local code, city for _, c in ipairs(P.CITIES) do if not code and P.City(c.code) then code, city = c.code, c end end
+	local sellers = P.Sellers()
+	sellers["gate mage"] = { name = "Gate Mage", key = "gate mage", offered = { [code] = true }, price = 5000, from = "Gadgetzan", state = "open", queue = 0, at = G.now(), map = 1 }
+	check("a portal Mage's line gets it", link("Selling portals to " .. city.place .. ", 50s each.", "Gate Mage"), "portal:gate mage")
+	check("but not for summons", tostring(link("Selling summons", "Gate Mage")), "nil")
+	Win.Toggle(false)
+	check("a click opens Travel on that Mage", W.BookLinkClick("addon:wuber:book:portal:gate mage") and Win.state.tab .. " " .. tostring(Travel.state.sel and Travel.state.sel.key), "travel portal:" .. code .. ":gate mage")
+	W.BookLinkClick("addon:wuber:book:" .. cheap.key)
+	check("or on that Warlock", Travel.state.sel and Travel.state.sel.key, cheap.key)
+	check("and asks nobody", W.ride == nil and P.Mine() == nil)
+	sellers["gate mage"] = nil Travel.Filter(nil)
+end
+
 Win.Show("travel") Travel.Select(cheap.key) run(0.5) picture("picked", f)
 -- a fight: the window opens, closes and asks without a blocked call
 Win.Show("travel") Travel.Select(cheap.key) run(1)

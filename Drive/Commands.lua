@@ -223,13 +223,8 @@ end
 
 function C.ad(arg)
 	if arg ~= "" then
-		setOpt("adChannels", arg:lower() == "none" and "" or arg)
-		if opts().adChannels == "" then
-			say(W.L["Timed adverts are off. Advertise still posts to the first channel joined."])
-		else
-			say(W.Lf("Adverts go to: %s, in turn.", tostring(opts().adChannels)))
-		end
-		return -- a setting only: no advert goes into the chat box (least of all after "ad none")
+		say(W.L["Choose your channels in My Services, beside Advertise."])
+		return -- (no advert goes into the chat box after "ad trade")
 	end
 	-- a typed command can't post: the line goes into the chat box for your Enter
 	-- open but paused because the crew is not complete: no advert, as the greyed Advertise pill (UI.Driver.State)
@@ -242,15 +237,14 @@ function C.ad(arg)
 		end
 	end
 	local own = call("AdvertText")
-	local nextAd = call("NextAd")
-	local plan, why, wait = W.AdvertPlan(dest(), price(), { text = own, channel = type(nextAd) == "table" and nextAd.index or nil })
+	local plan, why = W.AdvertPlan(dest(), price(), { text = own })
 	if not plan then
-		if why == "wait" then
-			say(W.Lf("Your next advert can go in %s min.", math.ceil((tonumber(wait) or 0) / 60)))
-		elseif why == "combat" then
+		if why == "combat" then
 			say(W.L["Not in combat."])
 		elseif why == "channel" then
-			say(W.L["Join Trade or LookingForGroup first."])
+			say(W.L["You're in none of your ticked channels here."])
+		elseif why == "none" then
+			say(W.L["Choose your channels in My Services, beside Advertise."])
 		elseif why == "spam" then
 			say(W.L["Your advert line was refused by the spam filter: change it in Messages."])
 		else
@@ -259,7 +253,7 @@ function C.ad(arg)
 		return
 	end
 	if DR.ChatBox and DR.ChatBox(plan.macro) then
-		W.AdvertPosted(plan)
+		W.Adverts.Posted(plan)
 		say(W.L["Your advert is in the chat box: press Enter to post it."])
 	end
 end

@@ -6,7 +6,7 @@
 --   MarkPaid, Invite, InviteBlock, CastMacro; Sellers, Offer, Request, Block, Cancel, Mine, Live
 -- Events: fires PORTALS ("list" | "asked" | "order" | "stranger", id or name)
 -- Wire (Net.Own): channel PL (listing), PX (closed); whisper PR id city price, PA id price, PN id reason, PC id, PS id paid|open|done
--- Kept: W.Char().portals { price, off }, W.db.portals (the last 100, for History). Orders and being listed end with a /reload.
+-- Kept: W.Char().portals { price, off }, W.AddDeal (for History). Orders and being listed end with a /reload.
 --
 local _, W = ...
 W.Module("Portals.Portals", { "Net.Base", "Net.Transport", "Net.Rides", "Net.Own" })
@@ -54,10 +54,7 @@ local function char()
 	return ch.portals
 end
 local function record(who, place, paid, gave)
-	if type(W.db.portals) ~= "table" then W.db.portals = {} end
-	local t = W.db.portals
-	t[#t + 1] = { at = time(), who = who, dest = place, paid = paid and paid > 0 and paid or nil, gave = gave or nil }
-	while #t > 100 do table.remove(t, 1) end
+	W.AddDeal({ at = time(), kind = "portal", who = who, dest = place, paid = paid and paid > 0 and paid or nil, gave = gave or nil })
 end
 local function badPlace() return W.InInstance() or W.InBattleground() end
 
@@ -133,6 +130,26 @@ local function say()
 	end
 end
 Own.OnAsk(function() if now() - said.at > 8 then said.nextAt = 0 end end)
+
+-- The advert: "Selling portals to Orgrimmar, Undercity and Thunder Bluff, 50s each. Whisper me." English: it goes to other players' chat.
+function P.AdvertCities()
+	local t = {}
+	for _, c in ipairs(P.CITIES) do if P.City(c.code) and codes():find(c.code, 1, true) then t[#t + 1] = c.place end end
+	-- (none learned: the editor's preview on another character)
+	if #t == 0 then for _, c in ipairs(P.CITIES) do if P.City(c.code) then t[#t + 1] = c.place end end end
+	local tail = table.remove(t)
+	return #t > 0 and table.concat(t, ", ") .. " and " .. tail or tail or ""
+end
+function P.AdvertText()
+	local vars = { cities = P.AdvertCities(), price = W.Money(P.Price()) }
+	return W.Messages.Own("portalad", vars) or W.Messages.Fill(W.Messages.KINDS.portalad.default, vars)
+end
+-- W.Adverts.Plan's plan, or nil and why: also "closed", "paused"
+function P.AdvertPlan()
+	if not on then return nil, "closed" end
+	if P.Paused() then return nil, "paused" end
+	return W.Adverts.Plan(P.AdvertText())
+end
 
 -- Listed or not. Returns whether it worked, else why: "none" (no portal learned, or none ticked)
 function P.SetOn(yes)

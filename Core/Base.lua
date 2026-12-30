@@ -759,7 +759,7 @@ W.DEFAULTS = {
 	totals = nil,           -- lifetime trip totals (W.AddTrip; built from rides on first load)
 	-- adverts in public chat (driver)
 	advertOnline = true,    -- GO ONLINE also posts one advert line (W.AdvertPlan), by the same click
-	advertAt = nil,         -- time() of our last advert (at most one per W.ADVERT_GAP)
+
 	directory = {},         -- founder clients: drivers confirmed directly, [key] = { name, lastSeen, dest, ruleset }
 	ruleset = nil,          -- the ruleset at the last login (tools/build-seeds.js reads it)
 	serverRuleset = {},     -- 2.6.4: [serverId] = ruleset (account-wide; only values in RULESETS)

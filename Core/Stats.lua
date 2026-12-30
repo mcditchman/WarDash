@@ -2,7 +2,7 @@
 -- Purpose: trips, lifetime totals, W.Stats, rider tiers and milestones (data only).
 -- API: W.DayInfo, W.PlaceKey, W.RebuildTotals, W.AddTrip, W.Stats, W.TIERS, W.Tier, W.TierName,
 --   W.TierProgress, W.RiderLabel, W.RANKS, W.RankOf, W.TOP_RANK_RUNG, W.IsTopRank, W.MILESTONES, W.MilestoneInfo, W.CheckMilestones,
---   W.PlaceFamily, W.AddClick, W.ClickTotal, W.CLICK_VIA_DAYS, W.RodeWith
+--   W.PlaceFamily, W.AddDeal, W.Deals, W.DealTotals, W.AddClick, W.ClickTotal, W.CLICK_VIA_DAYS, W.RodeWith
 -- Internals: (none)
 -- Uses: (none)
 -- Later: (none)
@@ -227,6 +227,40 @@ function W.Stats()
 		wuberHour = t.wuberHour == true,
 		drive = dm,
 	}
+end
+
+-- Everything bought and sold that is not a summon (those have their own records: W.db.rides, the driver's log), for History.
+-- W.db.deals: the last 200, { at, kind = "portal" | "food", who, dest, paid (copper; nil: not paid), gave (true: sold) };
+-- W.db.dealTotals[kind] = { bought, spent, sold, earned }: all of them.
+local function deals()
+	local db = W.db or W.InitDB()
+	if type(db.deals) ~= "table" then db.deals = {} end
+	if type(db.dealTotals) ~= "table" then db.dealTotals = {} end
+	return db.deals, db.dealTotals
+end
+function W.DealTotals(kind)
+	local _, all = deals()
+	local t = type(all[kind]) == "table" and all[kind] or {}
+	all[kind] = t
+	for _, k in ipairs({ "bought", "spent", "sold", "earned" }) do t[k] = tonumber(t[k]) or 0 end
+	return t
+end
+function W.AddDeal(deal)
+	local list, t = deals(), W.DealTotals(deal.kind)
+	list[#list + 1] = deal
+	while #list > 200 do table.remove(list, 1) end
+	local n, sum = deal.gave and "sold" or "bought", deal.gave and "earned" or "spent"
+	t[n], t[sum] = t[n] + 1, t[sum] + (tonumber(deal.paid) or 0)
+end
+function W.Deals()
+	local db, list = W.db or W.InitDB(), deals()
+	if type(db.portals) == "table" then -- (0.5.0 and before kept portals alone)
+		local old = db.portals
+		db.portals = nil
+		for _, r in ipairs(old) do r.kind = "portal" W.AddDeal(r) end
+		table.sort(list, function(a, b) return (a.at or 0) < (b.at or 0) end)
+	end
+	return list
 end
 
 -- (2.6.0) How long an offer on the Clickers board counts: a click on that Warlock's portal within these days is

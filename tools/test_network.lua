@@ -183,7 +183,7 @@ local sell = pageOf(lorn).sell
 sell.price:SetText("10s") sell.price:Run("OnEnterPressed")
 run(1)
 for _ = 1, 2 do for _, it in ipairs(sell.crew:Open()) do if it.text:match("^Add ") then it.pick() break end end run(1) end
-sell.open:Click() run(20)
+sell.open:Choose("Open") run(20)
 check("Lorn is open", DR.IsOpen()) print("     " .. tostring(sell.warn:GetText()))
 local row = rita.W.drivers.lorn
 check("Rita sees 10 silver", row and row.price, 1000)
@@ -224,7 +224,7 @@ end
 sell.price:SetText("20s") sell.price:Run("OnEnterPressed") run(20)
 check("Rita sees 20 silver", rita.W.drivers.lorn and rita.W.drivers.lorn.price, 2000)
 if wendy then gone("for Wendy (Wuber) Lorn is gone", wendy.W.drivers.lorn) end
-sell.open:Click() run(15)
+sell.open:Choose("Closed") run(15)
 gone("closed: gone for Rita too", rita.W.drivers.lorn)
 
 ---------------------------------------------------------------------------
@@ -237,7 +237,7 @@ local p = pageOf(mira).portals
 check("the Portals page", p:IsShown())
 p.price:SetText("1g 20s") p.price:Run("OnEnterPressed") run(1)
 check("only what she learned can be ticked", tostring(p.cities[1]._enabled) .. tostring(p.cities[2]._enabled) .. tostring(p.cities[3]._enabled), "truetruefalse")
-p.open:Click() run(12)
+p.open:Choose("Open") run(12)
 local f = select(2, pageOf(mira))
 check("listed", mira.W.Portals.On()) print("     " .. f.status:GetText())
 rita.W.Mod("UI.Window").Show("travel") Travel.Filter(nil) run(1)
@@ -271,7 +271,7 @@ check("step: all done", step():match("^6 ") ~= nil and Small.frame.action:GetTex
 run(8)
 gone("Rita left the group", groups.Rita)
 check("Mira's list is empty", #mira.W.Portals.Orders(), 0)
-check("in both Histories", (rita.W.db.portals[1].paid or 0) .. " " .. (mira.W.db.portals[1].paid or 0) .. " " .. tostring(mira.W.db.portals[1].gave), "12000 12000 true")
+check("in both Histories", (rita.W.Deals()[1].paid or 0) .. " " .. (mira.W.Deals()[1].paid or 0) .. " " .. tostring(mira.W.Deals()[1].gave), "12000 12000 true")
 
 -- no, no answer, cancelled, out of runes
 rita.zone = { "Tanaris", "Gadgetzan", 71 } run(35)
@@ -325,6 +325,22 @@ check("each prefix stays in its own channels", wrong, 0)
 local gus = player("Gus", "WARRIOR", dir, "WarDash.toc")
 gus.refuse = "^WarDashRideA$" gus.W.SlashCommand("") run(80)
 check("a locked name gives way to the next", gus.W.Mod("Net.Own").Online() and gus.env.GetChannelName("WarDashRideBA") > 2)
+
+-- adverts without a tag: nobody's addon takes one for a player who wants a summon
+do
+	local lines = { "Selling summons to Ratchet, 60s. Pay after you land. /w me.", "Selling summons to Gadgetzan, 10s. Pay after you land. /w me.", lorn.W.AdvertText("Blackrock Mountain", 10000),
+		"Conjured food & water, up to 6 stacks for 15s. I come to you. Whisper me.", "Selling portals to Orgrimmar, Undercity and Thunder Bluff, 50s each. Whisper me.",
+		"Selling portals to Stormwind, 50s each. Whisper me.", "Selling portals to Ironforge and Darnassus, 1g each. Whisper me." }
+	for _, p in ipairs({ wendy or lorn, lorn }) do
+		local DR, bad = p.W.Drive, {}
+		for _, l in ipairs(lines) do
+			local what = DR.Careful(l, "public", "Somebody")
+			if DR.PublicWant(l) or DR.PortalAsk(l) or what == "invite" or what == "lead" then bad[#bad + 1] = tostring(what) .. ": " .. l end
+		end
+		check(p.name .. ": no advert reads as a request", table.concat(bad, "; "), "")
+		check(p.name .. ": a request still does", DR.Careful("WTB summon to " .. DR.Dest(), "public", "Somebody") ~= "ignore" or DR.PublicWant("WTB summon to Ratchet") ~= nil)
+	end
+end
 
 for _, q in ipairs(order) do
 	if q ~= wendy then

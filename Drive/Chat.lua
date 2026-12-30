@@ -540,11 +540,12 @@ end
 -- Why a message text is refused, or nil: the anti-spam filter on the words the driver wrote
 -- (placeholders left out). Short words like "a" and "I" are fine in a sentence (only
 -- W.SpamReason's "letters" rule, made for service names, is not applied).
+local SOLD = { summons = true, portals = true, food = true, water = true }
 function DR.TemplateSpam(text)
 	text = str(text)
 	if not text then return nil end
-	-- (WarDash) "Selling summons" are the words of the built-in advert: a player who edits that line may keep them
-	local words = text:gsub("{%a+}", " "):gsub("[Ss]elling summons", " ")
+	-- (WarDash) "Selling summons" or "portals" are the words of the built-in adverts: a player who edits those lines may keep them
+	local words = text:gsub("{%a+}", " "):gsub("[Ss]elling (%a+)", function(what) return SOLD[what:lower()] and " " or nil end)
 	local why = W.SentenceSpam and W.SentenceSpam(words, true) -- (no "letters" rule; a place nickname like Org passes)
 	if why == "letters" then why = nil end
 	return why

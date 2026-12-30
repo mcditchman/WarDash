@@ -6,7 +6,7 @@
 local _, W = ...
 local Mod = W.Module("UI.Services", { "UI.Kit", "UI.Secure", "UI.List", "UI.Window" })
 local KitMod, SecureMod, List, Win = W.Mod("UI.Kit"), W.Mod("UI.Secure"), W.Mod("UI.List"), W.Mod("UI.Window")
-local call, money, note, text, now = KitMod.call, KitMod.money, Win.note, KitMod.text, KitMod.now
+local money, note, text, now = KitMod.money, Win.note, KitMod.text, KitMod.now
 local DR, Eats, P, Own = W.Drive, W.Eats, W.Portals, W.Mod("Net.Own")
 
 local st = { riders = { key = "n", desc = false }, orders = { key = "n", desc = false }, portals = { key = "n", desc = false }, rider = nil, orderId = nil }
@@ -20,17 +20,70 @@ local OPEN_WHY = W.LWords(function() return {
 	provider = W.L["Another addon drives for you right now"],
 } end)
 local ADVERT_WHY = W.LWords(function() return {
-	combat = W.L["Not in combat"], channel = W.L["Join Trade or General first"], crew = W.L["No adverts while your crew is not complete."],
+	combat = W.L["Not in combat"], channel = W.L["You're in none of your ticked channels here."], crew = W.L["No adverts while your crew is not complete."],
+	none = W.L["Tick a channel first, in the menu beside Advertise."], spam = W.L["The spam filter refused your advert. Change it in Settings, Messages."],
+	paused = W.L["No adverts while your portals are paused."],
 } end)
-local function advertWhy(why, wait)
-	if why == "wait" then return W.Lf("You can advertise again in %d min", math.max(1, math.ceil((tonumber(wait) or 60) / 60))) end
-	return ADVERT_WHY[why or ""] or W.L["Couldn't post the advert"]
+
+-- Advertise and the menu of the channels it posts to: one line for each click, in one ticked channel after the other.
+local function adverts(p, f, name, plan)
+	p.advert = KitMod.button(p, W.L["Advertise"], 90, function()
+		local _, why = plan()
+		note(ADVERT_WHY[why or ""] or W.L["Couldn't post the advert"])
+		Win.Refresh()
+	end)
+	p.advert:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -31)
+	KitMod.tip(p.advert, W.L["Advertise"], W.L["Each click posts one line, in the next channel you ticked."])
+	SecureMod.Cover(name, p.advert, plan, function(done)
+		W.Adverts.Posted(done)
+		local after = W.Adverts.Next()
+		note(after and after.id ~= done.id and W.Lf("Posted in %s. Next: %s.", done.label, after.label) or W.Lf("Posted in %s.", done.label))
+		Win.Refresh()
+	end, function() return plan() ~= nil end)
+	p.where = KitMod.dropdown(p, 122, function(root)
+		if root.CreateTitle then root:CreateTitle(W.L["Advertise in"]) end
+		for _, a in ipairs(W.Adverts.List()) do
+			root:CreateCheckbox(a.here and a.label or "|cff808080" .. W.Lf("%s (not here)", a.label) .. "|r", function(id)
+				for _, x in ipairs(W.Adverts.List()) do if x.id == id then return x.on end end
+				return false
+			end, function(id)
+				for _, x in ipairs(W.Adverts.List()) do if x.id == id then W.Adverts.Set(id, not x.on) break end end
+				Win.Refresh()
+			end, a.id)
+		end
+	end)
+	p.where:SetPoint("RIGHT", p.advert, "LEFT", -4, 0)
+	function p.where.Draw()
+		local a = W.Adverts.Next()
+		p.where:OverrideText(a and W.Lf("Next: %s", a.label) or W.L["Pick channels"])
+	end
 end
-local function posted(plan)
-	call(W.AdvertPosted, plan)
-	call(DR.MarkAdvert, plan.base or plan.channel)
-	note(W.Lf("Advert posted in %s", tostring(plan.channel)))
-	Win.Refresh()
+
+-- Listed or not, as the status menu of the friends list looks: a dot and a word. pick(id) changes it; Draw(id, shown, pause): the choice,
+-- what the closed menu shows when that differs ("paused": by itself), and whether Paused can be chosen.
+local STATUS = W.LWords(function() return {
+	open = "|TInterface\\FriendsFrame\\StatusIcon-Online:14:14:0:0|t |cff40ff40" .. W.L["Open"] .. "|r",
+	paused = "|TInterface\\FriendsFrame\\StatusIcon-Away:14:14:0:0|t |cffffd100" .. W.L["Paused"] .. "|r",
+	closed = "|TInterface\\FriendsFrame\\StatusIcon-Offline:14:14:0:0|t |cffa0a0a0" .. W.L["Closed"] .. "|r",
+} end)
+local function status(p, f, tipText, pick)
+	local id, canPause = "closed", false
+	p.open = KitMod.dropdown(p, 110, function(root)
+		for _, c in ipairs({ "open", "paused", "closed" }) do
+			if c ~= "paused" or canPause then
+				root:CreateRadio(STATUS[c], function(v) return v == id end, function(v)
+					if v ~= id then pick(v) end
+					Win.Refresh()
+				end, c)
+			end
+		end
+	end)
+	p.open:SetPoint("LEFT", f, "TOPLEFT", 66, -42)
+	if p.open.SetTooltip then p.open:SetTooltip(function(t) t:SetText(W.L["Your status"]) t:AddLine(tipText, 1, 1, 1, true) end) end
+	function p.open.Draw(state, shown, pause)
+		id, canPause = state, pause == true
+		p.open:OverrideText(STATUS[shown or state])
+	end
 end
 
 -- Why nobody hears what only WarDash's own network carries, or nil.
@@ -59,10 +112,13 @@ function Mod.StateText(c)
 	return W.L["Done"]
 end
 
+-- What a rider still owes: nothing once the ride is settled (one marked as paid by hand keeps the engine's own sum).
+local function owes(c) return (c.state == "paid" or c.state == "done") and 0 or DR.Due(c) end
+
 function Mod.RiderRows(sort)
 	local out = {}
 	for i, c in ipairs(DR.Sorted()) do
-		out[#out + 1] = { key = c.key, n = i, who = W.ShowName(c.name, "rider", "as"), status = Mod.StateText(c), due = DR.Due(c),
+		out[#out + 1] = { key = c.key, n = i, who = W.ShowName(c.name, "rider", "as"), status = Mod.StateText(c), due = owes(c),
 			since = c.at and math.max(0, now() - c.at) or nil, grey = c.state == "lead" or c.state == "done", c = c }
 	end
 	return List.Sort(out, sort or st.riders)
@@ -85,8 +141,8 @@ end
 function Mod.AdvertPlan()
 	if not DR.IsOpen() then return nil, "closed" end
 	if DR.CrewStops() then return nil, "crew" end
-	local own, nextAd = DR.AdvertText(), DR.NextAd()
-	return W.AdvertPlan(DR.Dest(), DR.EffectivePrice(), { text = own ~= "" and own or nil, channel = nextAd and nextAd.index or nil })
+	local own = DR.AdvertText()
+	return W.AdvertPlan(DR.Dest(), DR.EffectivePrice(), { text = own ~= "" and own or nil })
 end
 
 local function savePrice(typed)
@@ -144,20 +200,12 @@ local function pickedRider() return st.rider and DR.customers[st.rider] or nil e
 local function buildSell(page, f)
 	local p = CreateFrame("Frame", nil, page)
 	p:SetAllPoints()
-	p.open = KitMod.button(p, "", 130, function() Mod.SetOpen(not DR.IsOpen()) end)
-	p.open:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -31)
-	p.state = text(p, "GameFontNormal")
-	p.state:SetPoint("LEFT", f, "TOPLEFT", 70, -42)
-	p.pause = KitMod.check(p, W.L["Pause new riders"], W.L["Rides under way carry on. Nobody new is invited."], function(on) DR.SetPaused(on) Win.Refresh() end)
-	p.pause:SetPoint("LEFT", f, "TOPLEFT", 190, -42)
-	p.advert = KitMod.button(p, W.L["Advertise"], 100, function()
-		local _, why, wait = Mod.AdvertPlan()
-		note(advertWhy(why, wait))
-		Win.Refresh()
+	status(p, f, W.L["Open: riders see you. Paused: rides under way carry on and nobody new is invited. Closed: nobody sees you."], function(to)
+		if to == "closed" then return Mod.SetOpen(false) end
+		if not DR.IsOpen() then Mod.SetOpen(true) end
+		if DR.IsOpen() then DR.SetPaused(to == "paused") end
 	end)
-	p.advert:SetPoint("RIGHT", p.open, "LEFT", -4, 0)
-	KitMod.tip(p.advert, W.L["Advertise"], W.L["Posts one line in public chat, at most once in 15 minutes."])
-	SecureMod.Cover("WarDashAdvertButton", p.advert, Mod.AdvertPlan, posted, function() return Mod.AdvertPlan() ~= nil end)
+	adverts(p, f, "WarDashAdvertButton", function() return Mod.AdvertPlan() end)
 
 	KitMod.label(p, W.L["Price"], 8, -14)
 	p.price = KitMod.edit(p, 80, savePrice)
@@ -174,8 +222,8 @@ local function buildSell(page, f)
 	KitMod.label(p, W.L["Clickers"], 8, -40)
 	p.crewText = text(p)
 	p.crewText:SetPoint("LEFT", p, "TOPLEFT", 70, -40)
-	p.crewText:SetWidth(460)
-	p.crew = KitMod.dropdown(p, 130, crewMenu)
+	p.crewText:SetWidth(420)
+	p.crew = KitMod.dropdown(p, 170, crewMenu)
 	p.crew:SetPoint("RIGHT", p, "TOPRIGHT", -4, -40)
 	if p.crew.SetDefaultText then p.crew:SetDefaultText(W.L["Add or Remove"]) end
 	p.warn = text(p, "GameFontNormalSmall")
@@ -201,6 +249,7 @@ local function buildSell(page, f)
 	end end
 	p.drop = KitMod.button(p, W.L["Remove"], 90, act(function(c) DR.Do("DROP", c.name) end))
 	p.paid = KitMod.button(p, W.L["Mark Paid"], 100, act(DR.MarkPaid))
+	KitMod.tip(p.paid, W.L["Mark Paid"], W.L["For a rider who paid some other way than a trade. It ends their ride."])
 	p.invite = KitMod.button(p, W.L["Invite"], 90, act(DR.Invite))
 	Win.Bar({ p.drop, p.paid, p.invite })
 	return p
@@ -221,13 +270,9 @@ end
 
 local function drawSell(p)
 	local ch, open = DR.char(), DR.IsOpen()
-	p.open:SetText(open and W.L["Close"] or W.L["Open for Riders"])
-	p.pause:SetChecked(DR.IsPaused())
-	p.pause:SetShown(open)
-	local paused = open and (DR.IsPaused() or DR.AutoPauseReason() ~= nil)
-	p.state:SetText(not open and W.L["Closed"] or paused and W.L["Paused"] or W.L["Open"])
-	if not open then p.state:SetTextColor(0.6, 0.6, 0.6) elseif paused then p.state:SetTextColor(1, 0.82, 0) else p.state:SetTextColor(0.25, 1, 0.25) end
+	p.open.Draw(not open and "closed" or DR.IsPaused() and "paused" or "open", open and DR.AutoPauseReason() ~= nil and "paused" or nil, open)
 	p.advert:SetEnabled(open)
+	p.where.Draw()
 	p.price.Sync(W.Money(ch.price))
 	p.dest.Sync(ch.dest)
 	p.here:SetText(ch.dest == "" and W.Lf("Now: %s", W.PlaceLabel(DR.Dest())) or "")
@@ -238,12 +283,12 @@ local function drawSell(p)
 	local rows, c = Mod.RiderRows(), pickedRider()
 	if not c then st.rider = nil end
 	p.list.Set(rows, st.rider, open and W.L["No riders yet. Requests appear here, and the big button does the next step."]
-		or W.L["Set your price, add 2 clickers from your group, then open for riders."])
+		or W.L["Set your price, add 2 clickers from your group, then switch to Open."])
 	for _, b in ipairs({ p.invite, p.paid, p.drop }) do b:SetShown(#rows > 0) end
 	p.invite:SetEnabled(c ~= nil and (c.state == "lead" or DR.ClickInvites(c)))
-	p.paid:SetEnabled(c ~= nil and DR.Due(c) > 0 and c.state ~= "lead")
+	p.paid:SetEnabled(c ~= nil and owes(c) > 0 and (c.state == "waiting" or c.state == "arrived")) -- (before the summon it would end the ride)
 	p.drop:SetEnabled(c ~= nil)
-	if not open then return W.L["Riders can't see you until you open."] end
+	if not open then return W.L["Riders can't see you until you switch to Open."] end
 	return W.Lf("Listed: %s to %s.", W.Money(DR.EffectivePrice()), W.PlaceLabel(DR.Dest())) .. " " .. W.Lf("Today: %d rides, %s.", DR.session.rides, W.Money(DR.session.copper))
 end
 
@@ -281,22 +326,13 @@ end
 local function buildMage(page, f)
 	local p = CreateFrame("Frame", nil, page)
 	p:SetAllPoints()
-	p.open = KitMod.button(p, "", 130, function()
+	status(p, f, W.L["Open: buyers can order from you. Closed: nobody sees you."], function(to)
 		if W.InCombat() then note(W.L["After combat"])
-		elseif Eats.Delivering() then Eats.SetDelivering(false)
+		elseif to == "closed" then Eats.SetDelivering(false)
 		elseif not Eats.CanDeliver() then note(W.L["Learn Conjure Water or Conjure Food to deliver."])
 		elseif Eats.SignedUp() or Eats.SignUp() then Eats.SetDelivering(true) end
-		Win.Refresh()
 	end)
-	p.open:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -31)
-	p.advert = KitMod.button(p, W.L["Advertise"], 100, function()
-		local _, why, wait = Eats.AdvertPlan()
-		note(advertWhy(why, wait))
-		Win.Refresh()
-	end)
-	p.advert:SetPoint("RIGHT", p.open, "LEFT", -4, 0)
-	KitMod.tip(p.advert, W.L["Advertise"], W.L["Posts one line in public chat, at most once in 15 minutes."])
-	SecureMod.Cover("WarDashFoodAdvertButton", p.advert, Eats.AdvertPlan, function(plan) Eats.AdvertClicked(plan) Win.Refresh() end, function() return Eats.AdvertPlan() ~= nil end)
+	adverts(p, f, "WarDashFoodAdvertButton", function() return Eats.AdvertPlan() end)
 
 	local feeLabel = KitMod.label(p, W.L["Fee per order"], 8, -14)
 	p.fee = KitMod.edit(p, 80, function(typed)
@@ -345,9 +381,10 @@ end
 local function drawMage(p)
 	local on, delivering = Eats.IsOn(), false
 	if on then delivering = Eats.Delivering() end
-	p.open:SetText(delivering and W.L["Stop Delivering"] or W.L["Start Delivering"])
+	p.open.Draw(delivering and "open" or "closed", delivering and Eats.PauseReason() and "paused" or nil)
 	p.open:SetEnabled(on)
 	p.advert:SetEnabled(delivering)
+	p.where.Draw()
 	p.fee.Sync(on and W.Money(Eats.Fee()) or "")
 	p.fee:SetEnabled(on)
 	p.invites:SetChecked(on and Eats.InviteOn())
@@ -363,7 +400,7 @@ local function drawMage(p)
 	local o = on and pickedOrder() or nil
 	local rows = on and Mod.OrderRows() or {}
 	p.list.Set(rows, o and o.id, not on and W.L["Food and water deliveries are turned off."] or delivering and W.L["No orders yet. They appear here."]
-		or W.L["Set your fee, then start delivering. Buyers see you in Provisions."],
+		or W.L["Set your fee, then switch to Open. Buyers see you in Provisions."],
 		not on and { W.L["Turn On Deliveries"], function() Eats.SetOn(true) Win.Refresh() end } or nil)
 	local waiting, accepted = o ~= nil and o.state == "waiting", o ~= nil and o.state == "accepted"
 	p.yes:SetShown(waiting)
@@ -374,7 +411,7 @@ local function drawMage(p)
 	p.invite:SetShown(accepted and (block == nil or block == "combat"))
 	if accepted then return Eats.Refused(o.id) and W.L["The game refused the trade. Move closer and try again."] or Eats.ByHandText(o) end
 	if delivering and Eats.PauseReason() then return W.L["Delivering is paused while you are Away."] end
-	return delivering and W.Lf("Listed: delivery for %s.", money(Eats.Fee())) or on and W.L["Buyers can't see you until you start delivering."] or ""
+	return delivering and W.Lf("Listed: delivery for %s.", money(Eats.Fee())) or on and W.L["Buyers can't see you until you switch to Open."] or ""
 end
 
 ---------------------------------------------------------------------------
@@ -414,11 +451,10 @@ local INVITE_WHY = W.LWords(function() return {
 local function buildPortals(page, f)
 	local p = CreateFrame("Frame", nil, page)
 	p:SetAllPoints()
-	p.open = KitMod.button(p, "", 130, function()
-		if not P.SetOn(not P.On()) then note(#P.Known() == 0 and W.L["You haven't learned a portal yet. Mages can from level 40."] or W.L["Tick at least one city."]) end
-		Win.Refresh()
+	status(p, f, W.L["Open: buyers can order from you. Closed: nobody sees you."], function(to)
+		if not P.SetOn(to == "open") then note(#P.Known() == 0 and W.L["You haven't learned a portal yet. Mages can from level 40."] or W.L["Tick at least one city."]) end
 	end)
-	p.open:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -31)
+	adverts(p, f, "WarDashPortalAdvertButton", function() return P.AdvertPlan() end)
 	local label = KitMod.label(p, W.L["Price per player"], 8, -14)
 	KitMod.label(p, W.L["Cities"], 8, -40)
 	p.price = KitMod.edit(p, 80, function(typed)
@@ -471,8 +507,10 @@ end
 local function drawPortals(p)
 	local on, known, runes = P.On(), {}, P.Runes()
 	for _, c in ipairs(P.Known()) do known[c.code] = true end
-	p.open:SetText(on and W.L["Stop Portals"] or W.L["Offer Portals"])
+	p.open.Draw(on and "open" or "closed", on and P.Paused() and "paused" or nil)
 	p.open:SetEnabled(on or #P.Known() > 0)
+	p.advert:SetEnabled(on)
+	p.where.Draw()
 	p.price.Sync(W.Money(P.Price()))
 	local i = 0
 	for _, c in ipairs(P.CITIES) do
@@ -491,7 +529,7 @@ local function drawPortals(p)
 		or paused == "flight" and W.L["Paused while you're flying."] or runes and W.Lf("Runes of Portals: %d. Each portal takes one.", runes) or "")
 	local o = pickedPortal()
 	p.list.Set(Mod.PortalRows(), o and o.id, on and W.L["No orders yet. They appear here."] or #P.Known() == 0 and W.L["You haven't learned a portal yet. Mages can from level 40."]
-		or W.L["Set your price and tick your cities. Only players with WarDash see portals."])
+		or W.L["Set your price, tick your cities and switch to Open. Only players with WarDash see portals."])
 	local waiting, accepted = o ~= nil and o.state == "waiting", o ~= nil and o.state == "accepted"
 	p.yes:SetShown(waiting)
 	p.no:SetShown(o ~= nil)
@@ -506,7 +544,7 @@ local function drawPortals(p)
 		return o.full and W.Lf("%s paid. Open the portal when they're beside you.", who) or W.Lf("%s owes %s. Trade before you open the portal.", who, money(o.price - o.paid))
 	end
 	if waiting then return W.Lf("%s wants a portal to %s.", W.ShowName(o.name, "rider", "as"), W.PlaceLabel(o.city.place)) end
-	return on and W.Lf("Listed: portals for %s, from %s.", W.Money(P.Price()), W.PlaceLabel((W.DestHere()))) or #P.Known() > 0 and W.L["Buyers can't see you until you offer portals."] or ""
+	return on and W.Lf("Listed: portals for %s, from %s.", W.Money(P.Price()), W.PlaceLabel((W.DestHere()))) or #P.Known() > 0 and W.L["Buyers can't see you until you switch to Open."] or ""
 end
 
 ---------------------------------------------------------------------------
@@ -548,7 +586,7 @@ Win.Page({ id = "services", label = W.L["My Services"], icon = "INV_Misc_Coin_01
 	build = function(page, f)
 		page.sell, page.mage, page.portals, page.other = buildSell(page, f), buildMage(page, f), buildPortals(page, f), buildOther(page)
 		-- a Mage sells two things
-		page.sells = KitMod.switch(page, f, { { "mage", W.L["Food and Water"], 120 }, { "portals", W.L["Portals"], 90 } }, function(id) Mod.ShowPortals(id == "portals") Win.Refresh() end)
+		page.sells = KitMod.switch(page, f, { { "mage", W.L["Food and Water"] }, { "portals", W.L["Portals"] } }, function(id) Mod.ShowPortals(id == "portals") Win.Refresh() end, 182)
 		page.food, page.gates = page.sells.buttons[1], page.sells.buttons[2]
 	end,
 	draw = function(page)

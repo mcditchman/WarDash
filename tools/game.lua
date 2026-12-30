@@ -61,7 +61,7 @@ local function new(kind, name, parent, template)
 		o.SetTitle = function(self, t) self.TitleText:SetText(t) end
 	elseif template == "UIPanelScrollFrameTemplate" then
 		o.ScrollBar = new("Slider", nil, o)
-	elseif template == "PanelTabButtonTemplate" then
+	elseif template == "PanelTabButtonTemplate" or template == "PanelTopTabButtonTemplate" then
 		o._h = 32
 	elseif template == "WowStyle1DropdownTemplate" then
 		o._h = 25
@@ -235,6 +235,7 @@ function M:SetChecked(v) self._checked = v end
 function M:GetChecked() return self._checked end
 function M:SetupMenu(fn) self._menu = fn end
 function M:SetDefaultText(t) self._default = t end
+function M:OverrideText(t) self._default = t end
 function M:GenerateMenu() end
 function M:Open()
 	-- (the rows are built as the game builds them, so that their columns can be checked and drawn: items.frame)
@@ -262,10 +263,16 @@ function M:Open()
 			items[#items + 1] = { text = t, on = is(data) == true, pick = function() pick(data) end }
 			return row(items[#items], t)
 		end,
+		CreateCheckbox = function(_, t, is, pick, data)
+			items[#items + 1] = { text = t, on = is(data) == true, id = data, pick = function() pick(data) end }
+			return row(items[#items], t)
+		end,
 		CreateButton = function(_, t, pick) items[#items + 1] = { text = t, pick = pick } end,
 	})
 	return items
 end
+-- opens a menu and takes the first choice with these words
+function M:Choose(words) for _, m in ipairs(self:Open()) do if m.text:find(words, 1, true) then m.pick() return m.text end end return "no such choice" end
 function M:IsMenuOpen() return false end
 function M:CreateAnimationGroup() local g = new("AnimationGroup", nil, nil) g._host = self g._shown = false return g end
 function M:CreateAnimation(k) local a = new(k or "Animation", nil, nil) a._host = self return a end
@@ -326,6 +333,7 @@ hooksecurefunc = function(t, k, fn)
 	if was then t[k] = function(...) local r = { was(...) } fn(...) return unpack(r) end end
 end
 PanelTemplates_TabResize = function(tab, _, w) tab:SetWidth(w or #(tab._text or "") * 6 + 40) end
+PanelTemplates_SelectTab, PanelTemplates_DeselectTab = function(tab) tab:Disable() end, function(tab) tab:Enable() end
 PanelTemplates_SetNumTabs, PanelTemplates_SetTab = function() end, function(f, i) f.lit = i end
 UISpecialFrames, SlashCmdList, StaticPopupDialogs = {}, {}, {}
 RAID_CLASS_COLORS, SOUNDKIT = {}, {}

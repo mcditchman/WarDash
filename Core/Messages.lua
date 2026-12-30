@@ -1,6 +1,6 @@
 -- Module: Core.Messages
 -- Purpose: The player's own words for the lines that the summoning engine's templates (Drive.Chat) don't cover: the answer to a public
---   request, the thank-you and the cancel whisper to a Warlock, and the Mage's advert. Saved in W.db.messages (the thank-you in
+--   request, the thank-you and the cancel whisper to a Warlock, and the Mage's adverts. Saved in W.db.messages (the thank-you in
 --   W.db.thankText, where Net.Rides reads it). Nothing is sent from here.
 -- API: W.Messages.KINDS, .Get(kind), .IsOwn(kind), .Set(kind, text) -> true or false, why; .Own(kind, vars) -> the line to send, or nil
 --   when the player wrote none (the caller then uses its built-in one); .Fill(text, vars)
@@ -15,7 +15,8 @@ M.KINDS = {
 	reply = { default = "I'm in {dest} and can summon you here. Whisper me \"{request}\".", max = 190, words = { "dest", "price", "request" } },
 	thankyou = { default = "Thank you, {driver}! o/", max = 190, words = { "driver" } },
 	cancel = { default = "Sorry, I have to cancel - thanks anyway", max = 190, words = { "driver" } },
-	foodad = { default = "Conjured food & water, up to 6 stacks for {price}. I come to you. Whisper me.", max = 180, words = { "price" } },
+	foodad = { default = "Conjured food & water, up to 6 stacks for {price}. I come to you. Whisper me.", max = 200, words = { "price" } },
+	portalad = { default = "Selling portals to {cities}, {price} each. Whisper me.", max = 200, words = { "cities", "price" } },
 }
 
 local function store()

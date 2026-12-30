@@ -3,7 +3,7 @@
 ## Notes: Summons, portals, food and water in one plain window, filtered by place and sorted by price. Shares the Wuber and Wyft network and adds its own. Warlocks and Mages can list themselves.
 ## Author: mcditchman, based on Wyft by tidewarden and Wuber by Anita Lift
 ## X-License: GPL-3.0-only
-## Version: 0.5.0
+## Version: 0.6.4
 ## IconTexture: Interface\Icons\Spell_Shadow_Twilight
 ## SavedVariables: WarDashDB
 ## OptionalDeps: OpenMap, Wuber, Wyft, Wayfare
@@ -50,6 +50,7 @@ Net\Notes.lua
 Net\Discovery.lua
 Net\HelperChannels.lua
 Net\Outreach.lua
+Net\Adverts.lua
 Net\Heard.lua
 Net\Flights.lua
 Net\Inbox.lua

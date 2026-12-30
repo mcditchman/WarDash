@@ -1,7 +1,7 @@
 -- Module: UI.Travel
 -- Purpose: The Travel tab: every Warlock's summon and every Mage's portal in a table, filtered by place, cheapest first, and Request.
 --   The trip itself is followed in the small window (UI.Ride). It only draws and calls the engine (W.RequestRide, W.Portals, UI.Secure's checks and macros).
--- API: Mod.Rows, Mod.Places, Mod.StatusText, Mod.RideText, Mod.PortalText, Mod.Select, Mod.ShowDriver, Mod.ShowPlace, Mod.Search, Mod.state
+-- API: Mod.Rows, Mod.Places, Mod.StatusText, Mod.RideText, Mod.PortalText, Mod.Select, Mod.ShowDriver, Mod.ShowMage, Mod.ShowPlace, Mod.Search, Mod.state
 -- From: UI/Classic.lua, written for Wyft's classic view
 --
 local _, W = ...
@@ -399,6 +399,16 @@ function Mod.ShowDriver(key)
 	Mod.Filter(v and v.dest)
 	if v then Mod.Select(v.key) end
 	if not v then note(SecureMod.BLOCK_TEXT.gone) end
+	Win.Show("travel")
+end
+
+-- One Mage's portals.
+function Mod.ShowMage(key)
+	local s = P.Sellers()[key]
+	Mod.Filter(nil, s and s.name)
+	local rows = s and Mod.Rows(nil, true, { key = "place" }, s.name) or {}
+	st.sel = nil
+	if rows[1] then Mod.Select(rows[1].key) else Mod.Filter() note(W.L["That Mage isn't offering portals any more."]) end
 	Win.Show("travel")
 end
 
