@@ -151,7 +151,7 @@ local function savePrice(typed)
 		note(W.L["Type a price like 1g 50s."])
 	else
 		local set = DR.SetPrice(copper)
-		note(set < W.MIN_PRICE and W.Lf("Your price is %s. Under %s only players with WarDash see you.", W.Money(set), W.Money(W.MIN_PRICE)) or W.Lf("Your price is %s.", W.Money(set)))
+		note(W.Lf("Your price is %s.", W.Money(set)))
 	end
 	Win.Refresh()
 end
@@ -277,8 +277,8 @@ local function drawSell(p)
 	p.dest.Sync(ch.dest)
 	p.here:SetText(ch.dest == "" and W.Lf("Now: %s", W.PlaceLabel(DR.Dest())) or "")
 	p.crewText:SetText(crewLine())
-	local cheap = DR.EffectivePrice() < W.MIN_PRICE
-	p.warn:SetText(warning() or cheap and open and ownTrouble() or cheap and W.Lf("Under %s only players with WarDash see you: Wuber and Wyft hide cheaper fares.", W.Money(W.MIN_PRICE)) or "")
+	local fare = DR.EffectivePrice()
+	p.warn:SetText(warning() or fare < W.MIN_PRICE and open and ownTrouble() or W.PriceReach(fare) or "")
 	p.low:SetPoint("TOPLEFT", 0, (p.warn:GetText() or "") ~= "" and -78 or -60)
 	local rows, c = Mod.RiderRows(), pickedRider()
 	if not c then st.rider = nil end

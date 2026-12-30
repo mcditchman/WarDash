@@ -7,7 +7,7 @@
 local _, W = ...
 local Mod = W.Module("UI.Ride", { "UI.Kit", "UI.Secure", "UI.Window", "UI.Travel" })
 local KitMod, SecureMod, Win, Travel = W.Mod("UI.Kit"), W.Mod("UI.Secure"), W.Mod("UI.Window"), W.Mod("UI.Travel")
-local UI, P = W.UI, W.Portals
+local UI, P, H = W.UI, W.Portals, W.Hitch
 local text, now, money = KitMod.text, KitMod.now, KitMod.money
 
 local WIDTH, HEIGHT, STEPS = 300, 262, 5
@@ -57,10 +57,44 @@ local function portalSteps(m)
 	return steps, 2, m.state == "timeout" and W.L["No answer"] or W.L["Declined"]
 end
 
+-- with a seller from Hitchhiker: a Mage comes to the player
+local function hitchSteps(m)
+	local s, owes = m.service, math.max(0, m.price - m.paid)
+	local pay = W.Lf("Pay %s", money(owes > 0 and owes or m.price))
+	local steps = s == "summon" and { W.L["Requested"], W.L["Accepted"], W.L["Join the group"], W.L["Take the summon"], pay }
+		or s == "portal" and { W.L["Requested"], W.L["Accepted"], W.L["Join the group"], W.Lf("Pay %s when they arrive", money(m.price)), W.L["Click the portal"] }
+		or { W.L["Requested"], W.L["Accepted"], W.L["Wait for your Mage"], W.L["Open a trade"], pay }
+	if m.state == "asking" then return steps, 2, W.L["Waiting for an answer"] end
+	if m.state == "done" then return steps, STEPS + 1 end
+	if m.state ~= "accepted" then
+		if m.state == "failed" then return steps, 3, W.L["It didn't work out"] end
+		return steps, 2, m.state == "timeout" and W.L["No answer"] or W.L["Declined"]
+	end
+	if m.landed then return steps, 5 end
+	if (m.ahead or 0) > 0 then return steps, 3, W.Plural(m.ahead, "In line: %d ahead of you", "In line: %d ahead of you") end
+	local min = Travel.minutes(m)
+	local coming = min and W.Lf("On the way, about %d min", min) or W.L["On the way to you"]
+	if s == "food" then return steps, m.here and 4 or 3, m.here and W.L["Open a trade with your Mage"] or coming end
+	if s == "portal" and m.openAt then return steps, 5, W.L["Click the portal now"] end
+	if not W.InGroupWith(m.key) then return steps, 3, W.L["Accept the group invite"] end
+	if s == "summon" then return steps, 4, m.box and W.L["Accept the summon"] or (m.castAt or m.openAt) and W.L["You're being summoned"] or W.L["Wait for your summon"] end
+	if m.full then return steps, 5, W.L["Stay beside the Mage"] end
+	return steps, 4, m.here and pay or coming
+end
+local HITCH_TITLE = W.LWords(function() return { summon = W.L["Your Summon"], portal = W.L["Your Portal"], food = W.L["Your Order"] } end)
+local function hitchView(m)
+	local steps, cur, line = hitchSteps(m)
+	return { kind = "hitch", id = m.id, live = H.Live(), failed = FAILED[m.state], done = m.state == "done", steps = steps, cur = cur, line = line, service = m.service,
+		title = HITCH_TITLE[m.service], place = m.place, price = m.price, who = W.ShowName(m.name, m.service == "summon" and "driver" or "mage", "as"), say = Travel.HitchText(),
+		canCancel = H.Live(), landed = m.landed ~= nil }
+end
+
 -- The trip to show: a live one before one that ended. nil: none (also once the player cancelled it).
 function Mod.View()
 	local rv, m = UI.Ride(), P.Mine()
 	local live = KitMod.rideActive(rv)
+	local h = H.Mine()
+	if h and (H.Live() or not live and not P.Live() and (h.state == "done" or FAILED[h.state]) and h.at > math.max(m and m.at or 0, rv and rv.at or 0)) then return hitchView(h) end
 	if rv and (live or not P.Live()) and (live or rv.state == "done" or FAILED[rv.state]) and not (m and not live and m.at > (rv.at or 0)) then
 		local steps, cur, line = rideSteps(rv)
 		return { kind = "ride", rv = rv, id = rv.id, live = live, failed = FAILED[rv.state], done = rv.state == "done", steps = steps, cur = cur, line = line,
@@ -90,7 +124,9 @@ local function cancelPlan()
 end
 -- whispered: the secure button has told the Warlock in chat
 local function cancel(plan, whispered)
-	if plan.kind == "ride" then SecureMod.doCancel(whispered) else P.Cancel() UI.Toast(W.L["The portal was cancelled."]) end
+	if plan.kind == "ride" then SecureMod.doCancel(whispered)
+	elseif plan.kind == "hitch" then H.Cancel() UI.Toast(Travel.HitchText())
+	else P.Cancel() UI.Toast(W.L["The portal was cancelled."]) end
 	Mod.Refresh()
 	Win.Refresh()
 end
@@ -98,6 +134,7 @@ end
 local function findAnother()
 	local v = Mod.View()
 	Mod.Close()
+	if v and v.service == "food" then return Win.Show("provisions") end
 	Travel.Filter(v and v.place)
 	Travel.state.sel = nil
 	Win.Show("travel")
@@ -201,7 +238,8 @@ function Mod.Refresh()
 		elseif kind then s.text:SetTextColor(0.6, 0.8, 0.6) else s.text:SetTextColor(0.5, 0.5, 0.5) end
 	end
 	f.say:SetText(v.say or "")
-	f.action:SetText(v.failed and W.L["Find Another"] or not v.live and W.L["Close"] or v.kind == "ride" and W.L["Cancel Ride"] or W.L["Cancel Portal"])
+	f.action:SetText(v.failed and W.L["Find Another"] or not v.live and W.L["Close"] or v.landed and W.L["I Have Paid"]
+		or (v.kind == "ride" or v.service == "summon") and W.L["Cancel Ride"] or v.service == "food" and W.L["Cancel Order"] or W.L["Cancel Portal"])
 	f.action:SetShown(not v.live or v.canCancel == true)
 	SecureMod.SyncCovers()
 end
@@ -227,5 +265,6 @@ end
 
 W.Listen("RIDE", function() W.Safe("ride window", Mod.Refresh) end)
 W.Listen("PORTALS", function() W.Safe("ride window", Mod.Refresh) end)
+W.Listen("HITCH", function() W.Safe("ride window", Mod.Refresh) end)
 -- a ride goes on after /reload
 W.OnLogin(function() W.After(3, function() if Mod.Live() then W.AfterCombat(function() if Mod.Live() then Mod.Open() end end) end end) end)

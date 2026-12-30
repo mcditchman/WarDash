@@ -188,7 +188,7 @@ function C.price(arg)
 		return
 	end
 	copper = math.max(W.LOWEST_FARE, copper)
-	if copper < W.MIN_PRICE then say(W.Lf("Under %s only players with WarDash see you.", W.Money(W.MIN_PRICE))) end
+	if W.PriceReach(copper) then say(W.PriceReach(copper)) end
 	if type(DR.SetPrice) == "function" then call("SetPrice", copper) else W.Char().price = copper end
 	say(W.Lf("Price: %s (riders already in the group keep the price they were told).", W.Money(price())))
 end

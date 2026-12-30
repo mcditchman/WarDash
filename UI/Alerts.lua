@@ -83,6 +83,23 @@ W.Listen("PORTALS", function(what, id)
 	end
 end)
 
+local H, hitchLine = W.Hitch, nil
+W.Listen("HITCH", function(what, name)
+	local m = H.Mine()
+	if what == "stranger" then
+		return UI.Toast(W.Lf("Don't pay %s: pay %s.", W.ShowName(name, "mage", "as"), W.ShowName(m.name, "mage", "as")), "warn")
+	elseif what ~= "order" then return end
+	-- (the minutes left count down in the window, not in chat)
+	local step = m and table.concat({ m.id, m.state, tostring(m.ahead), tostring(m.here), tostring(m.openAt), tostring(m.box), tostring(m.landed), tostring(m.full) }, "|")
+	if step == hitchLine then return end
+	hitchLine = step
+	if not m or m.state == "asking" or m.state == "cancelled" then return end
+	local urgent = m.state == "accepted"
+	if urgent then W.Sound("found") end
+	if urgent or not (Win.IsShown() or Ride.IsShown()) then UI.Toast(Travel.HitchText(), urgent and "now" or "info") end
+	if m.landed and urgent then W.AfterCombat(function() if H.Live() then Ride.Open() end end) end
+end)
+
 ---------------------------------------------------------------------------
 -- Wuber, Wyft and WarDash answer the same messages: only one may run
 ---------------------------------------------------------------------------

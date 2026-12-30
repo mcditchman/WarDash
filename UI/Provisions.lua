@@ -8,7 +8,7 @@ local _, W = ...
 local Mod = W.Module("UI.Provisions", { "UI.Kit", "UI.Food", "UI.List", "UI.Window" })
 local KitMod, Food, List, Win = W.Mod("UI.Kit"), W.Mod("UI.Food"), W.Mod("UI.List"), W.Mod("UI.Window")
 local now, money, note, text = KitMod.now, KitMod.money, Win.note, KitMod.text
-local Eats = W.Eats
+local Eats, H = W.Eats, W.Hitch
 local ACTION_HOLD = 1
 local KINDS = { "water", "food" }
 local BASKET_H = 66
@@ -33,12 +33,20 @@ function Mod.Rows(sort)
 			order = c.sameZone and 0 or 1, fav = KitMod.favMage(c.key), tie = W.TieRank(c.key),
 		}
 	end
+	for _, c in ipairs(H.Cooks()) do
+		out[#out + 1] = {
+			key = c.key, who = W.ShowName(c.name, "mage", "as"), zone = c.sameZone and W.L["In your zone"] or c.place and W.PlaceLabel(c.place) or "?",
+			water = stockText(c, "water"), food = stockText(c, "food"), fee = c.fee, price = c.fee, each = true,
+			order = c.sameZone and 0 or 1, fav = KitMod.favMage(c.key), tie = W.TieRank(c.key),
+		}
+	end
 	return List.Sort(out, sort or st.sort)
 end
 
 local function courierNow()
 	if not (st.mage and Eats.IsOn()) then return nil end
 	for _, c in ipairs(Eats.Couriers()) do if c.key == st.mage.key then return c end end
+	for _, c in ipairs(H.Cooks()) do if c.key == st.mage.key then return c end end
 end
 
 function Mod.SelectMage(key)
@@ -60,6 +68,7 @@ end
 local function pickedRank(c, kind)
 	local list = Food.kindChoices(kind, c)
 	if not list then return nil end
+	if c.hitch then return list[1], { list[1] } end -- (they bring the best they can; the order doesn't say which)
 	for _, ch in ipairs(list) do if ch.id == st[kind .. "Id"] then return ch, list end end
 	return list[1], list
 end
@@ -68,6 +77,7 @@ function Mod.OrderClick()
 	if now() < (st.holdTill or 0) then return end
 	st.holdTill = now() + ACTION_HOLD
 	if W.InCombat() then note(W.L["After combat"]) return Win.Refresh() end
+	if H.Live() then return W.Mod("UI.Ride").Open() end
 	local o, live = liveOrder()
 	if live then
 		Eats.CancelOrder(o.id)
@@ -75,6 +85,20 @@ function Mod.OrderClick()
 	end
 	local c = courierNow()
 	if not c then note(W.L["That Mage isn't delivering any more"]) return Win.Refresh() end
+	if c.hitch then
+		if st.water + st.food == 0 then note(W.L["Add water or food first."]) return Win.Refresh() end
+		if c.fee > st.mage.fee then
+			st.mage.fee = c.fee
+			note(W.Lf("The price is now %s a stack. Click again to order.", money(c.fee)))
+			return Win.Refresh()
+		end
+		local m, no = H.Request(c.key, "food", nil, { water = st.water, food = st.food })
+		if m then
+			st.water, st.food = 0, 0
+			W.Mod("UI.Ride").Follow()
+		else note(no == "active" and W.L["You already have a trip under way"] or no == "where" and Food.note("zone") or W.L["Couldn't send the order"]) end
+		return Win.Refresh()
+	end
 	local rows = {}
 	for _, kind in ipairs(KINDS) do
 		if st[kind] > 0 and Food.offers(c, kind) then
@@ -128,8 +152,9 @@ local function build(page, f)
 	page.list = List.Make(top, {
 		{ star = function(r) KitMod.toggleMage(r.key) end, w = 24 },
 		{ label = W.L["Mage"], w = 160, sort = "who", text = function(r) return r.fav and "|cffffd100" .. r.who .. "|r" or r.who end },
-		{ label = W.L["Location"], w = 146, sort = "zone", text = function(r) return r.zone end },
-		{ label = W.L["Fee"], w = 84, sort = "fee", right = true, text = function(r) return money(r.fee) end },
+		{ label = W.L["Location"], w = 130, sort = "zone", text = function(r) return r.zone end },
+		{ label = W.L["Fee"], w = 100, sort = "fee", right = true, text = function(r) return r.each and W.Lf("%s each", money(r.fee)) or money(r.fee) end,
+			tip = W.L["For the whole order, or for each stack where it says so."] },
 		{ label = W.L["Water"], w = 121, sort = "water", text = function(r) return r.water end },
 		{ label = W.L["Food"], w = 121, sort = "food", text = function(r) return r.food end },
 	}, st.sort, { pick = function(r, mouse) if mouse == "RightButton" then KitMod.toggleMage(r.key) else Mod.SelectMage(r.key) end end, changed = Win.Refresh })
@@ -182,8 +207,9 @@ local function draw(page)
 	if st.mage and not c then st.mage = nil end
 	if c then st.mage.fee = math.min(st.mage.fee, tonumber(c.fee) or 0) end
 	local o, live = liveOrder()
-	page.basket:SetShown(c ~= nil and not live)
-	page.top:SetPoint("BOTTOMRIGHT", 0, c and not live and BASKET_H or 0)
+	local trip = not live and H.Live()
+	page.basket:SetShown(c ~= nil and not live and not trip)
+	page.top:SetPoint("BOTTOMRIGHT", 0, c and not live and not trip and BASKET_H or 0)
 	page.list.Set(rows, st.mage and st.mage.key, on and W.L["No Mages are delivering right now. New ones appear here by themselves."] or W.L["Food and water deliveries are turned off."],
 		not on and { W.L["Turn On Deliveries"], function() Eats.SetOn(true) if Eats.IsOn() then Eats.AskMages() end Win.Refresh() end } or nil)
 	local total = st.water + st.food
@@ -197,16 +223,21 @@ local function draw(page)
 		k.more:SetEnabled(can and total < Eats.EATS.MAX_STACKS)
 	end
 	page.total:SetText(W.Lf("%d of %d stacks", total, Eats.EATS.MAX_STACKS))
-	page.order:SetText(live and W.L["Cancel Order"] or W.L["Place Order"])
-	page.order:SetShown(live or c ~= nil)
-	page.order:SetEnabled(live or c ~= nil and total > 0)
+	-- (a trip with a seller from Hitchhiker is followed in the small window)
+	page.order:SetText(live and W.L["Cancel Order"] or trip and (H.Mine().service == "food" and W.L["Show Order"] or W.L["Show Trip"]) or W.L["Place Order"])
+	page.order:SetShown(live or trip or c ~= nil)
+	page.order:SetEnabled(live or trip or c ~= nil and total > 0)
 	page.got:SetShown(live and o.state == "accepted")
 	if live then
 		if o.state ~= "accepted" then return Eats.StatusText(o) end
 		return Eats.TradeWarning(o.id) or Eats.StatusText(o) .. "  " .. W.Lf("Fee: %s", W.Money(o.fee or 0))
 	end
+	if trip then return W.Mod("UI.Travel").HitchText() end
+	if c and c.hitch then
+		return W.Lf("%s: %s for each stack.", W.ShowName(c.name, "mage", "as"), money(c.fee)) .. (total > 0 and " " .. W.Lf("Together: %s", money(c.fee * total)) or "")
+	end
 	if c then return W.Lf("%s: delivery fee %s", W.ShowName(tostring(c.name), "mage", "as"), money(tonumber(c.fee) or 0)) end
 	return o and Eats.StatusText(o) or #rows > 0 and W.L["Pick a Mage to order from."] or ""
 end
 
-Win.Page({ id = "provisions", label = W.L["Provisions"], icon = "INV_Drink_18", build = build, draw = draw, open = function() if Eats.IsOn() then Eats.AskMages() end end })
+Win.Page({ id = "provisions", label = W.L["Provisions"], icon = "INV_Drink_18", build = build, draw = draw, open = function() if Eats.IsOn() then Eats.AskMages() H.Ask() end end })

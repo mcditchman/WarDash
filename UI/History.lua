@@ -40,7 +40,7 @@ function Mod.Rows(side, kind)
 		local at, copper, name, dest = tostring(lines[i]):match("^(%d+),(%d+),([^,]*),([^,]*)")
 		if at then add(i, "summon", true, tonumber(at), name, "rider", dest, tonumber(copper)) end
 	end
-	for i, r in ipairs(W.Deals()) do add(i, r.kind, r.gave == true, r.at, r.who, r.gave and "rider" or "mage", r.dest, r.paid) end
+	for i, r in ipairs(W.Deals()) do add("d" .. i, r.kind, r.gave == true, r.at, r.who, r.gave and "rider" or r.kind == "summon" and "driver" or "mage", r.dest, r.paid) end
 	return List.Sort(out, st.sort)
 end
 
@@ -51,8 +51,8 @@ function Mod.Totals(kind)
 		if kind == nil or kind == k then
 			local t
 			if k == "summon" then
-				local mine, gave = W.Stats(), DR.db.stats
-				t = { bought = mine.rides, spent = mine.spent, sold = gave.rides, earned = gave.copper }
+				local mine, gave, theirs = W.Stats(), DR.db.stats, W.DealTotals(k) -- (theirs: from Hitchhiker's Warlocks)
+				t = { bought = mine.rides + theirs.bought, spent = mine.spent + theirs.spent, sold = gave.rides, earned = gave.copper }
 			else
 				t = W.DealTotals(k)
 			end

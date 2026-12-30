@@ -103,7 +103,8 @@ function W.IsCreator(nameOrKey)
 	if k == me then return true end
 	return type(W.OnFounderRuleset) == "function" and W.OnFounderRuleset() == true
 end
-W.MIN_PRICE = 5000      -- 50s: the lowest fare on the network (drivers' time is worth it).
+W.MIN_PRICE = 5000      -- 50s: the lowest fare we put on the shared network.
+W.WUBER_FLOOR = 10000   -- 1g: Wuber 3.0.1 and newer hides every Warlock who asks less (2.9.31 and older: 50s).
                         -- Riders never see a driver beaconing less; drivers can't set less.
 W.LOWEST_FARE = 1       -- WarDash: what a driver may ask at least. A fare under W.MIN_PRICE is said on WarDash's own network only (Net.Own).
 W.TIMEGOLD_ON = true     -- 2.7.0: "time is gold" (W.OwnWay): fly-or-summon from the flight paths this character has; false = the old lines
@@ -970,7 +971,7 @@ W.GLOW = {
 -- put it online by itself).
 W.CHAR_DEFAULTS = {
 	drive = false,          -- online as a driver
-	price = 5000,           -- copper
+	price = 10000,          -- copper: W.WUBER_FLOOR, so a new Warlock is seen by everybody
 	service = "",           -- the name riders see; "" = the character's name
 	team = 1,               -- Warlocks summoning together (1..3); riders bring 3 - team helpers
 	badge = "",             -- the driver's badge (an id from W.BADGES), beaconed; "" none

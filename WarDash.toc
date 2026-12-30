@@ -4,7 +4,7 @@
 ## Author: mcditchman, based on Wyft by tidewarden and Wuber by Anita Lift
 ## X-License: GPL-3.0-only
 ## X-Curse-Project-ID: 1921439
-## Version: 0.6.4
+## Version: 0.7.0
 ## IconTexture: Interface\Icons\Spell_Shadow_Twilight
 ## SavedVariables: WarDashDB
 ## OptionalDeps: OpenMap, Wuber, Wyft, Wayfare
@@ -122,6 +122,7 @@ Eats\Track.lua
 Eats\Titles.lua
 Eats\Advert.lua
 Portals\Portals.lua
+Portals\Hitch.lua
 UI\List.lua
 UI\Secure.lua
 UI\Food.lua

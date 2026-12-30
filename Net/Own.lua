@@ -3,13 +3,14 @@
 --   what the others refuse or do not know: fares under W.MIN_PRICE and Mage portals (Portals.Portals). Nothing of it is ever sent under
 --   the shared prefix. A player heard here runs WarDash (Mod.Peer): the messages of a ride with them go under this prefix too.
 -- API: W.OWN_PREFIX, Mod.Say, Mod.Tell, Mod.On, Mod.Ask, Mod.OnAsk, Mod.Online, Mod.Trouble, Mod.Use, Mod.Peer, Mod.lowest, Mod.isName,
---   Mod.carries, Mod.rideWhisper, Mod.holds, Mod.beaconFor
+--   Mod.carries, Mod.rideWhisper, Mod.holds, Mod.beaconFor, Mod.AddName (one more channel to hide, move and leave like ours), Mod.Raw (a
+--   whisper under another prefix, in the same queue)
 -- Wire: "<kind>~1~<fields>" as the shared network writes it.
 --   channel: D (a Warlock's listing, the same fields as the shared D), X (closed), Q (who is there?), and what Mod.On adds
 --   whisper: the ride kinds (RIDE below), handed to Net.Inbox, and what Mod.On adds
 --
 local _, W = ...
-local Mod = W.Module("Net.Own", { "Net.Base", "Net.Beacons", "Net.Inbox" })
+local Mod = W.Module("Net.Own", { "Net.Base", "Net.Beacons", "Net.Inbox", "Net.Channels" })
 local Base, Beacons = W.Mod("Net.Base"), W.Mod("Net.Beacons")
 local address, now, joinReady, myKey, fb = Base.address, Base.now, Base.joinReady, Base.myKey, Base.fb
 local str, num = W.Str, W.Num
@@ -21,7 +22,6 @@ local EVERY = 60        -- s between two listings of ours that say nothing new (
 local GAP = 5           -- s between two listings of ours at least
 local ASK_GAP = 60      -- s between two questions of ours
 local QUIET = 8         -- s after a listing of ours in which a question needs no answer
-local CHANNELS_MAX = 8  -- we join only while the player is in fewer channels: the game allows 10, one stays free for them
 local IDLE = 120          -- s after the last use the channel is left again
 local TRIES = 10        -- a throttled or locked message is tried this often
 local FLOOD = { n = 12, s = 10 } -- messages read from one player: n in s seconds
@@ -72,12 +72,15 @@ local function channelName()
 	local side = W.Faction()
 	return side ~= "" and NAMES[chan.n] .. side or nil
 end
+local moreNames = {}
+function Mod.AddName(fn) moreNames[#moreNames + 1] = fn end
 function Mod.isName(name)
 	name = str(name)
 	name = name and name:lower():gsub("^%d+%.%s*", "")
 	for _, n in ipairs(NAMES) do
 		if name == n:lower() .. "h" or name == n:lower() .. "a" then return true end
 	end
+	for _, fn in ipairs(moreNames) do if name and fn(name) then return true end end
 	return false
 end
 local function index()
@@ -146,7 +149,7 @@ local function join()
 	if now() < chan.nextJoin or not channelName() then return end
 	-- the shared network goes first
 	if not joinReady() or not W.OnNetwork() and now() - chan.start < 12 then return end
-	if held() >= CHANNELS_MAX then
+	if held() >= W.Mod("Net.Channels").limit() then
 		chan.trouble, chan.nextJoin = "full", now() + 30
 		return
 	end
@@ -204,12 +207,19 @@ function Mod.Tell(name, kind, id, ...)
 	return put(true, { text = W.Encode(kind, id, ...), target = target, key = key, same = kind .. ":" .. key .. ":" .. tostring(id) })
 end
 
+function Mod.Raw(prefix, name, text, same)
+	local target = address(name)
+	local key = W.Key(target)
+	if not key or key == myKey() or #text > 255 then return false end
+	return put(true, { prefix = prefix, text = text, target = target, key = key, same = prefix .. ":" .. key .. ":" .. same })
+end
+
 local function flush()
 	local q = queue[1]
 	if not q or type(C_ChatInfo) ~= "table" or type(C_ChatInfo.SendAddonMessage) ~= "function" then return end
 	local to = q.target or index()
 	if not to then table.remove(queue, 1) return end
-	local out = { pcall(C_ChatInfo.SendAddonMessage, W.OWN_PREFIX, q.text, q.target and "WHISPER" or "CHANNEL", to) }
+	local out = { pcall(C_ChatInfo.SendAddonMessage, q.prefix or W.OWN_PREFIX, q.text, q.target and "WHISPER" or "CHANNEL", to) }
 	local res = nil -- (false is an answer too)
 	if out[1] and table.maxn(out) >= 2 then res = W.Plain(out[table.maxn(out)]) end
 	q.tries = (q.tries or 0) + 1

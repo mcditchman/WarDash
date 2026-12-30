@@ -33,6 +33,8 @@ local ROWS = W.LWords(function() return {
 		row(W.L["Hide other players' names"], W.L["For streaming: the window shows Rider 1 and Driver 2 instead."], saved("streamHide")),
 		row(W.L["Share Warlocks with my guild and group"], W.L["Asks and answers hidden messages about who is summoning, so more Warlocks are found."], saved("groupShare")) },
 	{ title = W.L["Taking summons and food"],
+		row(W.L["Show sellers from Hitchhiker"], W.L["Lists the Mages and Warlocks of another addon, Hitchhiker. WarDash only listens in its hidden channel. It sends hidden messages to the seller you pick, and asks sellers it met lately whether they are on duty."],
+			function() return W.Hitch.On() end, function(on) W.Hitch.SetOn(on) end),
 		row(W.L["Accept my Warlock's group invite"], W.L["Only the invite of the Warlock you asked."], saved("autoAccept")),
 		row(W.L["Leave the group after I paid"], nil, saved("autoLeave")),
 		row(W.L["Whisper a thank-you after a ride"], nil, saved("thankWhisper")),

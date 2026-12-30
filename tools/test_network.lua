@@ -4,157 +4,8 @@
 -- player runs that: fares from 50 silver reach it, lower ones never do.
 -- usage: lua5.1 tools/test_network.lua [addonDir] [wuberDir]
 local dir, wuber = arg[1] or ".", arg[2]
-local failed, players, order, wire, groups = 0, {}, {}, {}, {}
-local function check(what, got, want)
-	if want == nil then want = true end
-	local ok = got == want
-	if not ok then failed = failed + 1 end
-	print((ok and "ok   " or "FAIL ") .. what .. (ok and "" or ": got " .. tostring(got) .. ", want " .. tostring(want)))
-end
-
-unpack = unpack or table.unpack
-local function gone(what, got) check(what, got == nil) end
-local real = loadfile
-local function player(name, class, from, toc, addon)
-	local env = setmetatable({ CLASS = class, ADDON = addon, arg = { from, toc } }, { __index = _G })
-	env._G = env
-	-- (what the stand-in changes in the game's own tables stays the same for all: string.format, table.maxn)
-	env.loadfile = function(path)
-		local f, err = real(path)
-		if not f then return nil, err end
-		if setfenv then setfenv(f, env) else debug.setupvalue(f, 1, env) end
-		return f
-	end
-	local me = { name = name, env = env, chans = { "General - Tanaris", "Trade - City" }, spells = {}, inbox = {}, mail = {}, zone = { "Tanaris", "Gadgetzan", 71 } }
-	players[name], order[#order + 1] = me, me
-	me.G = env.loadfile(dir .. "/tools/game.lua")()
-	me.W = me.G.W
-	env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, t) me.mail[#me.mail + 1] = tostring(t) end }
-	env.UIErrorsFrame = { AddMessage = function() end }
-	env.StaticPopup_Show = function() end
-	env.ERR_TRADE_COMPLETE = "Trade complete."
-	local function mates()
-		local t = {}
-		for _, n in ipairs(groups[name] or {}) do if n ~= name then t[#t + 1] = n end end
-		return t
-	end
-	env.UnitName = function(u)
-		if u == "player" then return name end
-		if u == "NPC" then return me.trading end
-		local i = tostring(u):match("^party(%d)$")
-		return i and mates()[tonumber(i)] or nil
-	end
-	env.UnitFullName = function(u) return env.UnitName(u), "Realm" end
-	env.UnitExists = function(u) return env.UnitName(u) ~= nil end
-	env.UnitInParty = function(u) return u ~= "player" and env.UnitExists(u) end
-	env.UnitIsGroupLeader = function(u) return groups[name] ~= nil and groups[name][1] == env.UnitName(u) end
-	env.IsInGroup = function() return groups[name] ~= nil end
-	env.GetNumGroupMembers = function() return groups[name] and #groups[name] or 0 end
-	env.GetNumSubgroupMembers = function() return #mates() end
-	env.IsPlayerSpell = function(id) return class == "WARLOCK" or me.spells[id] == true end
-	env.IsSpellKnown = env.IsPlayerSpell
-	env.C_Spell = { GetSpellName = function(id) return "Portal: " .. id end }
-	env.C_Item = { GetItemCount = function(id) return id == 17032 and (me.runes or 0) or 0 end }
-	env.GetZoneText = function() return me.zone[1] end
-	env.GetRealZoneText, env.GetSubZoneText, env.GetMinimapZoneText = env.GetZoneText, function() return me.zone[2] end, function() return me.zone[2] end
-	env.C_Map = { GetBestMapForUnit = function() return me.zone[3] end, GetMapInfo = function() return nil end }
-	env.GetPlayerTradeMoney, env.GetTargetTradeMoney = function() return me.puts or 0 end, function() return me.gets or 0 end
-
-	-- the chat channels
-	env.GetChannelName = function(n)
-		for i, c in ipairs(me.chans) do if n == i or tostring(n):lower() == c:lower() then return i, c, 0 end end
-		return 0
-	end
-	env.GetChannelList = function()
-		local t = {}
-		for i, c in ipairs(me.chans) do t[#t + 1] = i t[#t + 1] = c t[#t + 1] = false end
-		return unpack(t, 1, #t)
-	end
-	env.JoinTemporaryChannel = function(c)
-		if me.refuse and c:find(me.refuse) then return me.G.event("CHAT_MSG_CHANNEL_NOTICE", "WRONG_PASSWORD", "", "", c, "", "", 0, 0, c) end
-		if env.GetChannelName(c) == 0 then
-			me.chans[#me.chans + 1] = c
-			env.C_Timer.After(0.3, function() me.G.event("CHAT_MSG_CHANNEL_NOTICE", "YOU_CHANGED", "", "", #me.chans .. ". " .. c, "", "", 0, #me.chans, c) end)
-		end
-		return 1, c
-	end
-	env.LeaveChannelByName = function(c) for i, n in ipairs(me.chans) do if n:lower() == tostring(c):lower() then table.remove(me.chans, i) break end end end
-
-	-- addon messages
-	env.C_ChatInfo = { RegisterAddonMessagePrefix = function() return true end, IsAddonMessagePrefixRegistered = function() return true end }
-	env.C_ChatInfo.SendAddonMessage = function(prefix, text, how, to)
-		assert(#text <= 255, "message too long")
-		local chan = how == "CHANNEL" and me.chans[tonumber(to)] or nil
-		if how == "CHANNEL" and not chan then return 7 end
-		wire[#wire + 1] = { from = name, prefix = prefix, text = text, how = how, to = to, chan = chan }
-		for _, p in ipairs(order) do
-			local hears = how == "WHISPER" and p.name:lower() == tostring(to):lower():gsub("%-realm$", "")
-			if chan and p ~= me then for _, c in ipairs(p.chans) do hears = hears or c == chan end end
-			if hears then p.inbox[#p.inbox + 1] = { prefix, text, how, name, p.name, 0, chan and 5 or 0, chan or "" } end
-		end
-		return 0
-	end
-
-	-- the group
-	env.C_PartyInfo = {
-		InviteUnit = function(who)
-			local p = players[tostring(who):gsub("%-Realm$", "")]
-			if p and not groups[p.name] then p.invitedBy = name p.G.event("PARTY_INVITE_REQUEST", name) end
-		end,
-		LeaveParty = function() me.leave() end,
-	}
-	env.AcceptGroup = function()
-		local by = me.invitedBy
-		if not by then return end
-		groups[by] = groups[by] or { by }
-		table.insert(groups[by], name)
-		groups[name], me.invitedBy = groups[by], nil
-		for _, n in ipairs(groups[by]) do if players[n] then players[n].G.event("GROUP_ROSTER_UPDATE") end end
-	end
-	me.leave = function()
-		local g = groups[name]
-		if not g then return end
-		for i, n in ipairs(g) do if n == name then table.remove(g, i) break end end
-		groups[name] = nil
-		if #g == 1 then groups[g[1]] = nil end
-		for _, n in ipairs({ name, unpack(g) }) do if players[n] then players[n].G.event("GROUP_ROSTER_UPDATE") end end
-	end
-	me.G.event("ADDON_LOADED", addon or "WarDash") me.G.event("PLAYER_LOGIN") me.G.event("PLAYER_ENTERING_WORLD", true, false)
-	return me
-end
-local function run(seconds)
-	for _ = 1, seconds * 5 do
-		for _, p in ipairs(order) do
-			local mail = p.inbox
-			p.inbox = {}
-			for _, m in ipairs(mail) do p.G.event("CHAT_MSG_ADDON", unpack(m, 1, 8)) end
-			p.G.run(0.2, 0.2)
-		end
-	end
-end
-local function trade(from, to, copper)
-	from.trading, to.trading, from.puts, to.gets = to.name, from.name, copper, copper
-	for _, p in ipairs({ from, to }) do p.G.event("TRADE_SHOW") p.G.event("TRADE_MONEY_CHANGED") p.G.event("PLAYER_TRADE_MONEY") p.G.event("TRADE_ACCEPT_UPDATE", 1, 1) end
-	for _, p in ipairs({ from, to }) do p.G.event("TRADE_CLOSED") p.G.event("UI_INFO_MESSAGE", 1, "Trade complete.") end
-	from.trading, to.trading, from.puts, to.gets = nil, nil, nil, nil
-end
-local function press(p, name)
-	local b = p.env[name]
-	if not (b and b:IsShown()) then return "not there" end
-	b:Run("PreClick", "LeftButton", false)
-	local macro = b._attr.macrotext
-	b:Run("PostClick", "LeftButton", false)
-	return macro
-end
-local function said(p, what) for _, t in ipairs(p.mail) do if t:find(what, 1, true) then return true end end return false end
--- the messages of one kind under a prefix
-local function sent(prefix, kind, from, how)
-	local n = 0
-	for _, m in ipairs(wire) do
-		if m.prefix == prefix and m.text:match("^(%w+)~") == kind and (not from or m.from == from) and (not how or m.how == how) then n = n + 1 end
-	end
-	return n
-end
+local T = assert(loadfile(dir .. "/tools/players.lua"))(dir)
+local check, gone, player, run, trade, press, sent, order, wire, groups = T.check, T.gone, T.player, T.run, T.trade, T.press, T.sent, T.order, T.wire, T.groups
 
 local rita = player("Rita", "WARRIOR", dir, "WarDash.toc")
 local lorn = player("Lorn", "WARLOCK", dir, "WarDash.toc")
@@ -207,19 +58,27 @@ rita.W.CancelRide() run(5)
 rita.leave() run(2)
 
 check("no ride at a low fare under the shared prefix", sent("WUBER", "R") + sent("WUBER", "A"), 0)
--- up to 60 silver: both networks
+-- 60 silver: Wuber shows it up to 2.9.31, from 3.0.1 on it hides fares under 1g
 sell.price:SetText("60s") sell.price:Run("OnEnterPressed") run(70)
-check("Rita sees 60 silver", rita.W.drivers.lorn and rita.W.drivers.lorn.price, 6000)
+if wendy then check("Wendy (Wuber) at 60 silver, by her version's lowest fare", wendy.W.drivers.lorn ~= nil, wendy.W.MIN_PRICE <= 6000) end
+-- up to 1g 20s: both networks
+sell.price:SetText("1g 20s") sell.price:Run("OnEnterPressed") run(70)
+-- (the shared network has several channel names: a change made during a shift reaches a rider on another one within minutes)
+for _ = 1, 40 do if not wendy or wendy.W.drivers.lorn and wendy.W.drivers.lorn.price == 12000 then break end run(5) end
+check("Rita sees 1g 20s", rita.W.drivers.lorn and rita.W.drivers.lorn.price, 12000)
 check("the shared network has it too", sent("WUBER", "D", "Lorn") > 0)
-if wendy then check("Wendy (Wuber) sees 60 silver", wendy.W.drivers.lorn and wendy.W.drivers.lorn.price, 6000) end
+if wendy then check("Wendy (Wuber) sees 1g 20s", wendy.W.drivers.lorn and wendy.W.drivers.lorn.price, 12000) end
 if wendy then
 	wendy.W.RequestRide("lorn") run(5)
-	check("Wendy (Wuber) asks at 60 silver", #DR.Sorted() >= 1 and DR.Sorted()[#DR.Sorted()].price, 6000)
+	check("Wendy (Wuber) asks at 1g 20s", #DR.Sorted() >= 1 and DR.Sorted()[#DR.Sorted()].price, 12000)
 	check("over the shared network", sent("WUBER", "R", "Wendy") >= 1 and sent("WARDASH", "A", "Lorn"), sent("WARDASH", "A", "Lorn"))
 	for _ = 1, 3 do if wendy.W.ride and wendy.W.ride.state == "requesting" then press(lorn, "WarDashDriveButton") run(4) end end
-	check("and is accepted at 60 silver", wendy.W.ride and wendy.W.ride.acceptedAt ~= nil and wendy.W.ride.price, 6000)
+	check("and is accepted at 1g 20s", wendy.W.ride and wendy.W.ride.acceptedAt ~= nil and wendy.W.ride.price, 12000)
 	wendy.W.CancelRide() run(3) wendy.leave() run(3)
 end
+-- (Rita's window was closed for the wait: her addon has left the own channel, and is back as soon as she looks)
+rita.W.Mod("UI.Window").Show("travel") run(15)
+check("Rita is back on WarDash's network", rita.W.Mod("Net.Own").Online())
 -- and down again: Wuber hears that Lorn closed, Rita keeps the row
 sell.price:SetText("20s") sell.price:Run("OnEnterPressed") run(20)
 check("Rita sees 20 silver", rita.W.drivers.lorn and rita.W.drivers.lorn.price, 2000)
@@ -348,5 +207,5 @@ for _, q in ipairs(order) do
 		if q.W.lastError then print("     lastError: " .. tostring(q.W.lastError)) end
 	end
 end
-print(failed == 0 and "all passed" or failed .. " failed")
-os.exit(failed == 0 and 0 or 1)
+print(T.failed() == 0 and "all passed" or T.failed() .. " failed")
+os.exit(T.failed() == 0 and 0 or 1)

@@ -417,7 +417,7 @@ function DR.char()
 		c.crew = clean
 	end
 	local price = tonumber(c.price)
-	if not price or price ~= price then c.price = W.MIN_PRICE elseif price < W.LOWEST_FARE then c.price = W.LOWEST_FARE end
+	if not price or price ~= price then c.price = W.WUBER_FLOOR elseif price < W.LOWEST_FARE then c.price = W.LOWEST_FARE end
 	if c.mode ~= "sell" and c.mode ~= "raid" then c.mode = "sell" end
 	-- the chosen summoners (full names, cast order) and the stations switched off
 	if type(c.summoners) ~= "table" then c.summoners = {} end
@@ -1266,6 +1266,12 @@ local function rrTeam(rr)
 		if add(rawget(_G, "RitualRides_Team")) == 0 then add(rawget(_G, "GigaLocksTeam")) end
 	end
 	return names, skipped
+end
+
+-- Who does not see a Warlock at this fare, in words; nil when everybody does.
+function W.PriceReach(copper)
+	if copper < W.MIN_PRICE then return W.Lf("Under %s only players with WarDash see you. Ask %s or more to reach Wuber users.", W.Money(W.MIN_PRICE), W.Money(W.WUBER_FLOOR)) end
+	if copper < W.WUBER_FLOOR then return W.Lf("Current Wuber versions hide Warlocks who ask less than %s, so most riders won't see you.", W.Money(W.WUBER_FLOOR)) end
 end
 
 local function importChar(rr)

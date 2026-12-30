@@ -3,7 +3,7 @@
 --   invites them, the buyer pays by trade and clicks the portal. Everything goes over WarDash's own network (Net.Own): Wuber and Wyft
 --   have no portals. The gold is moved by the players: nothing here touches the trade window, it only reads what was paid.
 -- API (W.Portals): CITIES, City, Known, Offered, SetOffered, Price, SetPrice, Runes, On, SetOn, Paused, Orders, Order, Accept, Remove,
---   MarkPaid, Invite, InviteBlock, CastMacro; Sellers, Offer, Request, Block, Cancel, Mine, Live
+--   MarkPaid, Invite, InviteBlock, CastMacro, OnTrade; Sellers, Offer, Request, Block, Cancel, Mine, Live
 -- Events: fires PORTALS ("list" | "asked" | "order" | "stranger", id or name)
 -- Wire (Net.Own): channel PL (listing), PX (closed); whisper PR id city price, PA id price, PN id reason, PC id, PS id paid|open|done
 -- Kept: W.Char().portals { price, off }, W.AddDeal (for History). Orders and being listed end with a /reload.
@@ -334,7 +334,7 @@ Own.Use(function() return on or P.Live() end)
 function P.Block(key, code)
 	local s, c = P.Offer(key, code)
 	if not s then return "gone" end
-	if P.Live() or W.RideActive() then return "active" end
+	if P.Live() or W.RideActive() or W.Hitch.Live() then return "active" end
 	if s.state == "paused" then return "paused" end
 	if W.AlreadyAt(c.place) then return "here" end
 	if W.InGroup() and not W.InGroupWith(key) then return "group" end
@@ -411,6 +411,9 @@ end)
 ---------------------------------------------------------------------------
 
 local trade
+local payers = {}
+-- P.OnTrade(fn(key, name)): asked when a trade opens with somebody who is none of ours; returns what to call with the copper paid, or nil
+function P.OnTrade(fn) payers[#payers + 1] = fn end
 local function copper(fn) return math.max(0, W.Num(plain(fn)) or 0) end
 local function held()
 	local mineNow, theirs = copper(GetPlayerTradeMoney), copper(GetTargetTradeMoney)
@@ -427,6 +430,11 @@ W.On("TRADE_SHOW", function()
 	elseif P.Live() and mine.state == "accepted" then
 		if mine.key == key then trade = { mine = mine, money = 0 }
 		elseif not mine.full then fire("stranger", name) end
+	else
+		for _, fn in ipairs(payers) do
+			local pay = fn(key, name)
+			if pay then trade = { pay = pay, money = 0 } return end
+		end
 	end
 end)
 W.On("TRADE_MONEY_CHANGED", function() if trade and not trade.closedAt then trade.money = held() end end)
@@ -444,6 +452,7 @@ W.On("UI_INFO_MESSAGE", function(a, b)
 	if t.closedAt and now() - t.closedAt > 5 then return end
 	local got = t.accepted or t.money
 	if got <= 0 then return end
+	if t.pay then return t.pay(got) end
 	if t.order then return paidBy(t.order, got) end
 	t.mine.paid = t.mine.paid + got
 	if t.mine.paid >= t.mine.price then t.mine.full = true end
