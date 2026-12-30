@@ -62,7 +62,7 @@ local function makeRoom(list)
 		end
 	end
 	if n > Mod.MAX then
-		for id in pairs(list) do list[id] = nil end -- more than Wyft ever writes: not its own data
+		for id in pairs(list) do list[id] = nil end -- more than WarDash ever writes: not its own data
 	elseif n == Mod.MAX then
 		list[oldest] = nil
 	end

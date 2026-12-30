@@ -878,7 +878,7 @@ function DR.LowestPrice(place)
 	local ch = DR.char and DR.char()
 	local low = tonumber(ch and ch.lowestPrice)
 	if not low or low ~= low or low <= 0 then return nil end
-	low = math.max(W.MIN_PRICE or 5000, math.floor(low))
+	low = math.max(W.LOWEST_FARE, math.floor(low))
 	if low >= DR.PriceFor(place) then return nil end
 	return low
 end
@@ -891,7 +891,7 @@ function DR.SetLowestPrice(copper)
 	if not copper or copper ~= copper or copper <= 0 then
 		ch.lowestPrice = nil
 	else
-		ch.lowestPrice = math.max(W.MIN_PRICE or 5000, math.min(99999999, math.floor(copper + 0.5)))
+		ch.lowestPrice = math.max(W.LOWEST_FARE, math.min(99999999, math.floor(copper + 0.5)))
 	end
 	if DR.Changed then DR.Changed() end
 	return ch.lowestPrice

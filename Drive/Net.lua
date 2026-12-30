@@ -19,7 +19,7 @@
 -- Wuber Drive: the network bridge (agent B). Ported from Ritual Rides 1.4.1's Wuber.lua.
 --
 -- The built-in engine is Wuber's driver on the network through W.SetEngine (Net.lua), with
--- the same table a provider hands WuberAPI.SetDriver: beacon, onRequest, onCancel, onRating.
+-- the same table a provider hands WuberAPI.SetDriver: beacon, onRequest, onCancel.
 --
 --   beacon      what riders see: one crew window only (DR.NetDriver(): in a group the
 --               leader's, ungrouped the captain's), and only while open. Sent again whenever
@@ -37,7 +37,6 @@
 --               the same place again every 60 s while they wait (QUEUE_AGAIN).
 --   onCancel    off the list in every crew window unless the summon has begun; their
 --               whispers are not taken as requests for 30 s.
---   onRating    "Dan Miller rated the ride 5 stars", once.
 --
 -- Nothing here runs at load time except defining functions: other Drive files are reached
 -- from W.OnLogin, events and timers only, and always nil-guarded.
@@ -56,16 +55,15 @@ local STAGE_RANK = { invited = 1, summoning = 2, portal = 3, arrived = 4, paid =
 local HOLD = 60         -- seconds a declined rider's "WTB summon to" whisper is not a request
 local CANCEL_HOLD = 30  -- seconds a rider who cancelled is not taken by whisper at all
 local PRICE_KEPT = 150  -- seconds a price riders were shown is still honoured
-local RIDE_KEPT = 600   -- seconds a Wyft ride still belongs to a rider put back in the queue
+local RIDE_KEPT = 600   -- seconds a WarDash ride still belongs to a rider put back in the queue
 local CANCEL_TOLD = 300 -- seconds after a cancel in my group in which a cast of mine on that player says so once more
 local QUEUE_AGAIN = 60  -- seconds after which a rider still in the queue is sent the same place again
 
 local NET = {
 	rides = {},      -- [customer key] = { id, buyer, stage (rank sent), price (kept) or nil, at, pos, posAt, label }
-	held = {},       -- [key] = when a Wyft request was declined
-	cancelled = {},  -- [key] = when the rider cancelled on Wyft
+	held = {},       -- [key] = when a WarDash request was declined
+	cancelled = {},  -- [key] = when the rider cancelled on WarDash
 	calledOff = {},  -- [key] = { at, text }: cancelled while in my group, gone once they ride again
-	rated = {},      -- [rideId] = true
 	shown = {},      -- [price] = when riders were last shown it
 	sig = nil,       -- the beacon's signature last time
 	attached = false,
@@ -91,7 +89,7 @@ local function charDB() return W.Char() end
 local function myPrice()
 	if type(DR.EffectivePrice) == "function" then return DR.EffectivePrice() end
 	local p = tonumber(charDB().price) or W.MIN_PRICE
-	if p < W.MIN_PRICE then p = W.MIN_PRICE end
+	if p < W.LOWEST_FARE then p = W.LOWEST_FARE end
 	return math.floor(p)
 end
 
@@ -793,11 +791,11 @@ local function onRequest(ride)
 			beaconNow()
 			return
 		end
-		kept = math.max(W.MIN_PRICE, math.floor(price))
+		kept = math.max(W.LOWEST_FARE, math.floor(price))
 	end
 	-- (always locked at request time, a later price change never
 	-- reaches this rider)
-	kept = kept or math.max(W.MIN_PRICE, math.floor(current))
+	kept = kept or math.max(W.LOWEST_FARE, math.floor(current))
 	local cancelledAt = NET.cancelled[key] -- the rider cancelled the ride before this request
 	NET.held[key], NET.cancelled[key] = nil, nil
 	-- 2.3.0: a new ride id from a rider whose old row (another ride, e.g. a paid one that failed) is
@@ -814,7 +812,7 @@ local function onRequest(ride)
 	-- (2.7.0) a gifted ride that has landed is as finished as a paid one
 	local finished = old and (old.state == "paid" or old.state == "done" or (old.state == "arrived" and old.gifted and not old.walked))
 	if old and not oldRide and finished then
-		call("Remove", old, "rebook") -- a finished whisper or manual ride: the new Wyft ride starts fresh
+		call("Remove", old, "rebook") -- a finished whisper or manual ride: the new WarDash ride starts fresh
 	elseif oldRide and oldRide ~= id then
 		local rank = call("Rank", old.state) or 0
 		local under = not finished and rank >= (call("Rank", "summoning") or 5) and rank <= (call("Rank", "arrived") or 7)
@@ -949,7 +947,7 @@ local function onCancel(rideId, buyer, late)
 			c.calledOff = true
 			if W.InGroup() then call("SendState", c) end
 		end
-		W.Print(W.Lf("%s cancelled on Wyft, but the summon has begun.", W.ShowName(c.name, "rider", "as")))
+		W.Print(W.Lf("%s cancelled on WarDash, but the summon has begun.", W.ShowName(c.name, "rider", "as")))
 		return
 	end
 	NET.rides[key] = nil
@@ -958,22 +956,9 @@ local function onCancel(rideId, buyer, late)
 		call("Do", "DROP", c.name) -- first: the book frees a raincheck tied to this ride while it still has its id
 		c.wuberRide, c.wuberBuyer, c.wuberPrice = nil, nil, nil
 	end
-	local text = W.Lf("%s cancelled their Wyft ride.", W.ShowName(W.CleanName(buyer) or "?", "rider", "as"))
+	local text = W.Lf("%s cancelled their WarDash ride.", W.ShowName(W.CleanName(buyer) or "?", "rider", "as"))
 	W.Print(text)
 	DR.CancelAlert(key, text)
-end
-
-local function onRating(rideId, buyer, stars)
-	rideId, buyer, stars = str(rideId), str(buyer), tonumber(plain(stars))
-	if not rideId or not buyer or not stars or NET.rated[rideId] then return end
-	if call("CrewRideKey", W.Key(buyer)) then return end -- (2.7.0) no rating for a crew ride
-	if isBlocked(W.Key(buyer) or "") then return end -- (never from a blocked rider)
-	stars = math.floor(stars)
-	if stars < 1 or stars > 5 then return end
-	NET.rated[rideId] = true
-	DR.LogRating(rideId, buyer, stars)
-	local who = W.ShowName(W.CleanName(buyer) or buyer, "rider", "as")
-	W.Print(W.Plural(stars, "%2$s rated the ride %1$d star.", "%2$s rated the ride %1$d stars.", who))
 end
 
 local function guarded(where, fn)
@@ -988,13 +973,12 @@ local function guarded(where, fn)
 end
 
 local ENGINE = {
-	name = "Wyft",
+	name = "WarDash",
 	builtin = true,
 	beacon = guarded("drive beacon", providerBeacon),
 	onRequest = guarded("drive request", onRequest),
 	onAgain = guarded("drive request again", onAgain),
 	onCancel = guarded("drive cancel", onCancel),
-	onRating = guarded("drive rating", onRating),
 }
 DR.ENGINE = ENGINE
 
@@ -1129,6 +1113,6 @@ W.Listen("PROVIDER", function(p)
 		NET.toldProvider = true
 		local name = (type(p) == "table" and str(p.name)) or nil
 		if not name or name:lower():find("ritual%s*rides") then name = W.L["Another addon"] end
-		W.Fire("DRIVE_ALERT", W.Lf("%s drives for you now: Wyft's own driving is off.", name), "info")
+		W.Fire("DRIVE_ALERT", W.Lf("%s drives for you now: WarDash's own driving is off.", name), "info")
 	end
 end)

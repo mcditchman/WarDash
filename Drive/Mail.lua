@@ -49,7 +49,7 @@ local MAIL = {
 	KEEP = 30 * 86400, -- a record lives as long as a mail waits in a mailbox
 	OFFER = 600,       -- the whisper is owed this long after the rider left; then it is dropped unsent
 	MOST = 100,        -- headers read at one mailbox visit
-	SUBJECT = "Wyft", -- the subject the rider is asked to write
+	SUBJECT = "WarDash", -- the subject the rider is asked to write
 }
 DR.MAIL = MAIL
 

@@ -61,13 +61,13 @@ DR.TEMPLATES = {
 	raidsum = "Summon coming from {caster} - accept it when it pops",
 	raidclick = "Summoning {name} - click the portal please",
 	-- round 9 (Y1): only when the driver picks "Get Wuber" for a rider who came without the app (Drive.Book)
-	getapp = "Thanks for riding with me! You can also book me with the Wyft addon.",
+	getapp = "Thanks for riding with me!",
 	-- to a rider we told something, dropped because the driver left the place they asked for
 	-- (not in TEMPLATE_ORDER: not edited in Messages; {from} is the place they asked for)
 	moved = "Sorry {name}, I've moved to {dest} - no summon to {from} right now.",
 	-- decisions round (payment by mail, Drive.Mail): to a rider who left owing; the driver's click sends it.
 	-- Not in TEMPLATE_ORDER: not edited in Messages. {due} is what they owe, {payto} the whole name to mail
-	mailpay = "You can still pay by mail, {name}: send {due} to {payto} by mail, subject Wyft.",
+	mailpay = "You can still pay by mail, {name}: send {due} to {payto} by mail, subject WarDash.",
 	-- 2.4 (the decisions round): sent only by itself (Drive.AutoLines, its switch in Messages, off by default), to a
 	-- rider without the app who is first in the line and waits for room. The big button never offers it.
 	next = "You're next, {name}. I'll invite you as soon as there is room.",
@@ -543,14 +543,15 @@ end
 function DR.TemplateSpam(text)
 	text = str(text)
 	if not text then return nil end
-	local words = text:gsub("{%a+}", " ")
+	-- (WarDash) "Selling summons" are the words of the built-in advert: a player who edits that line may keep them
+	local words = text:gsub("{%a+}", " "):gsub("[Ss]elling summons", " ")
 	local why = W.SentenceSpam and W.SentenceSpam(words, true) -- (no "letters" rule; a place nickname like Org passes)
 	if why == "letters" then why = nil end
 	return why
 end
 
 local SPAM_WHY = W.LWords(function() return {
-	word = W.L["it has a word Wyft doesn't allow (gold selling, links)"],
+	word = W.L["it has a word WarDash doesn't allow (gold selling, links)"],
 	digits = W.L["it has a long number in it"],
 	link = W.L["it has a web address in it"],
 } end)

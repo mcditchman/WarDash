@@ -237,7 +237,7 @@ local K = {
 	VISIT_PLAIN = { 6, 15 }, -- s after it: nobody has answered, so she asks every driver there (visitPlain)
 	VISIT_MAX = 40,     -- s in all, whatever keeps her from getting in or asking
 	VISIT_REST = 300,   -- s from one visit to the next (a driver who opens later is found by then) ...
-	VISIT_REST_ONE = 3600, -- ... and with room for one Wyft name only (it costs her own name for that long)
+	VISIT_REST_ONE = 3600, -- ... and with room for one WarDash name only (it costs her own name for that long)
 	VISIT_CUT = 30,     -- ... this long after one cut short by her window, with room for two, or by a ride before her question ...
 	VISIT_CUTS = 3,     -- ... for so many of them in K.VISIT_CUT_IN s at most
 	VISIT_CUT_IN = 600,
@@ -317,8 +317,8 @@ end
 
 local S = {
 	driveAt = nil,     -- the last look at which this client was an open driver (B1: she stays K.AFTER s after her close)
-	uiAt = nil,        -- the last look at which her Wyft window was open (B1: a rider stays K.AFTER s after)
-	eatsAt = nil,      -- the last look at which Wyft Eats "Delivering" was on (B1: a courier stays K.AFTER s after)
+	uiAt = nil,        -- the last look at which her WarDash window was open (B1: a rider stays K.AFTER s after)
+	eatsAt = nil,      -- the last look at which WarDash Eats "Delivering" was on (B1: a courier stays K.AFTER s after)
 	drove = false,     -- this client was an open driver this session (her X may still go)
 	pending = {},      -- [lower name] = when our join of it went
 	leaving = {},      -- [lower name] = true while we leave it
@@ -428,7 +428,7 @@ end
 local function uiShown()
 	local UI = W.UI
 	if type(UI) ~= "table" or type(UI.IsShown) ~= "function" then return false end
-	local ok, shown = pcall(UI.IsShown)
+	local ok, shown = pcall(UI.Looking or UI.IsShown) -- (the phone or the classic window)
 	return ok and shown == true
 end
 
@@ -1164,7 +1164,7 @@ function Mod.noteVersion(key, kind, f)
 	end
 	if not S.oldAt then say("old_heard", kind) end
 	S.oldAt = now()
-	if not Mod.on() then return end -- (slots off: nothing saved; WyftDB gets no chanCycle from this alone)
+	if not Mod.on() then return end -- (slots off: nothing saved; WarDashDB gets no chanCycle from this alone)
 	local ws = worldState() -- (the rider's bridge: her look in later sessions, K.OLD_DAYS)
 	if type(ws) == "table" then ws.oldHeardAt = clock() end
 end
@@ -1863,7 +1863,7 @@ end
 -- times at most; a Q on WuberNet still not sent and answered then holds her no longer).
 local function coldNod(c, n)
 	if S.cold ~= c or not c.name or listsAnyone() then return end
-	if Mod.riderFree() < 2 then return end -- (room for one Wyft name only: the one-slot swap decides that slot)
+	if Mod.riderFree() < 2 then return end -- (room for one WarDash name only: the one-slot swap decides that slot)
 	local back, t = S.echoAt or -1e9, now()
 	n = (n or 0) + 1
 	local function again(s) if n <= K.NOD_LOOKS then W.After(s, function() coldNod(c, n) end) end end

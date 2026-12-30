@@ -49,7 +49,7 @@ if not W.L then
 end
 local Mod = W.Module("Core.Base", {})
 W.ADDON = ADDON
-Wyft = W -- the one global (also read by tests and by /dump)
+WarDash = W -- the one global (also read by tests and by /dump)
 
 -- Internal builds say "a.b.c-dev" (PLAN-2.3.2 release rule): the update notice's strict a.b.c
 -- parse ignores it, every version gate (W.VerAtLeast) reads it as a.b.c. Only the CurseForge build
@@ -64,7 +64,7 @@ W.VERSION = "2.9.31"
 function W.IsTestBuild()
 	local get = type(C_AddOns) == "table" and C_AddOns.GetAddOnMetadata or nil
 	if type(get) ~= "function" then return false end
-	local ok, v = pcall(get, ADDON, "X-Wyft-Test-Build")
+	local ok, v = pcall(get, ADDON, "X-WarDash-Test-Build")
 	return ok and v == "1"
 end
 -- TEST BUILDS ONLY: the two-account test (W.LabCrewWaiver, set for the session and counted only beside the
@@ -94,7 +94,7 @@ W.PROTO = 1             -- protocol version carried in every message
 -- the names the game reports, so nobody can claim it over the network. Another player's name
 -- only counts on the founders' ruleset (review 2.2 #12: anywhere else those names may be
 -- anyone's); the player's own character always does.
-W.CREATOR = {} -- Wyft: no character gets special treatment
+W.CREATOR = {} -- WarDash: no character gets special treatment
 function W.IsCreator(nameOrKey)
 	local k = W.Key and W.Key(nameOrKey)
 	if k == nil or W.CREATOR[k] ~= true then return false end
@@ -105,6 +105,7 @@ function W.IsCreator(nameOrKey)
 end
 W.MIN_PRICE = 5000      -- 50s: the lowest fare on the network (drivers' time is worth it).
                         -- Riders never see a driver beaconing less; drivers can't set less.
+W.LOWEST_FARE = 1       -- WarDash: what a driver may ask at least. A fare under W.MIN_PRICE is said on WarDash's own network only (Net.Own).
 W.TIMEGOLD_ON = true     -- 2.7.0: "time is gold" (W.OwnWay): fly-or-summon from the flight paths this character has; false = the old lines
 W.SCROLL_HOP_ON = false -- 2.6.1: Scroll of Liminal Passage hop route switch (anti-abuse protection is on by default)
 W.RINGS_ON = true       -- 2.6.4: first-hand rings (Net.Rings and the Ring* files); a developer switch, no setting, no command, no saved value
@@ -720,10 +721,12 @@ W.DEFAULTS = {
 	-- buyer
 	minimapAngle = 215,
 	minimapHidden = false,
+	classicView = false,    -- "Classic view" (UI.Classic): the Blizzard-style window instead of the phone
+	classicBusy = false,    -- its "Show busy and paused"
 	pos = nil,              -- the window's place: { point, relPoint, x, y }
 	scale = nil,            -- nil: fits the screen (W.AutoScale)
 	sound = true,
-	soundMaster = false,    -- true: Wyft's sounds play on the Master channel
+	soundMaster = false,    -- true: WarDash's sounds play on the Master channel
 	leadSound = true,       -- the sound for a new chat request
 	driverSounds = "all",   -- driver sounds: "all", "fares" (fares only), or "off"
 	mapPins = true,         -- drivers on the world map
@@ -737,7 +740,7 @@ W.DEFAULTS = {
 	ballerOthers = true,    -- (2.8.2) "Show shades on other players"
 	glowMine = true,        -- (2.9.0) "Show my GLOW UP": off = tier 0 everywhere for this account (Drive.Glow keeps counting)
 	glowOthers = true,      -- (2.9.0) "Show GLOW UP on other players": the lights over other drivers' heads
-	xmasHat = true,         -- (2.9.0) "Christmas hat": Santa hat over Wyft players' heads on 24 & 25 Dec
+	xmasHat = true,         -- (2.9.0) "Christmas hat": Santa hat over WarDash players' heads on 24 & 25 Dec
 	timeValue = 100000,     -- "My time is worth": copper per hour (10g/h; slider 1g..100g)
 	bookMaxGold = 10,       -- "Most I'll pay for a one-tap ride": gold (1g..20g, default 10g)
 	favs = {},              -- favourite drivers: favs[driverKey] = true (W.ToggleFav)
@@ -761,7 +764,7 @@ W.DEFAULTS = {
 	ruleset = nil,          -- the ruleset at the last login (tools/build-seeds.js reads it)
 	serverRuleset = {},     -- 2.6.4: [serverId] = ruleset (account-wide; only values in RULESETS)
 	serverRulesetChosen = {}, -- 2.6.4: [serverId] = true when set by the player via W.SetRuleset
-	serverRulesetHeard = {}, -- 2.8.2: [serverId] = ruleset 3 or more other Wyft players on that server said (a guess: Net.Beacons)
+	serverRulesetHeard = {}, -- 2.8.2: [serverId] = ruleset 3 or more other WarDash players on that server said (a guess: Net.Beacons)
 	realmAsked = {},        -- 2.8.2: [serverId] = true once UI.Bird's realm type question was shown there (asked once per server)
 	openMapHint = false,    -- true once Home showed the "Get OpenMap" hint (shown once, never with OpenMap)
 	tipsOn = true,          -- login tips (UI.Tips): one tip card on the first open after a login
@@ -769,21 +772,21 @@ W.DEFAULTS = {
 	reduceMotion = false,   -- "Reduce motion": pages and sheets fade in place, nothing travels (T.ReduceMotion)
 	advanced = nil,         -- Simple or Advanced (W.Advanced): W.InitDB makes it false the first time; never filled from here
 	groupShare = true,      -- "Share drivers with my guild and group" (Net.GroupRoute): on, a hidden Q or K asks the guild and group about drivers; off, none sent or answered
-	heardSellers = true,    -- the "Heard in chat" block (Net.Heard): on by default; sellers heard in public chat are listed when no Wyft driver is open (never as drivers)
-	thankSellers = true,    -- "Say thanks to drivers without Wyft" (Net.Heard): the card after a summon from a seller heard in chat; the player sends the words
+	heardSellers = true,    -- the "Heard in chat" block (Net.Heard): on by default; sellers heard in public chat are listed when no WarDash driver is open (never as drivers)
+	thankSellers = true,    -- "Say thanks to drivers without WarDash" (Net.Heard): the card after a summon from a seller heard in chat; the player sends the words
 	acceptSeller = false,   -- "Accept the invite of a seller I whispered" (Net.Heard): off by default; on, the group invite of the exact player whispered from "Heard in chat", once, for 5 minutes
-	groupFinder = false,    -- the Group Finder preview (draft, Net.GroupFinder): off by default; on, Wyft may search and delist from clicks
+	groupFinder = false,    -- the Group Finder preview (draft, Net.GroupFinder): off by default; on, WarDash may search and delist from clicks
 	simpleNote = nil,       -- true while a player whose saved data is older than Simple mode has not been told yet
 	showNotes = true,       -- "Show my notes on players" (Net.Notes): marks and lines from the player's own private notes; they never leave the PC
 	suggestions = true,     -- "Suggestions" (UI.Rider.Home / Cards): "For you" suggestions on Ride home
-	mageTip = true,         -- (2.7.7) "Mage tip" (UI.Bird, under Wyft Eats in Settings): the card that tells a Mage they can deliver with Wyft Eats
-	helperCardLaterAt = nil, -- "Get Wyft Helper" card (UI.Bird): time() when "Not now" was clicked (3 days)
-	helperCardOff = false,  -- "Get Wyft Helper" card (UI.Bird): true once "Don't show again" was clicked
+	mageTip = true,         -- (2.7.7) "Mage tip" (UI.Bird, under WarDash Eats in Settings): the card that tells a Mage they can deliver with WarDash Eats
+	helperCardLaterAt = nil, -- "Get WarDash Helper" card (UI.Bird): time() when "Not now" was clicked (3 days)
+	helperCardOff = false,  -- "Get WarDash Helper" card (UI.Bird): true once "Don't show again" was clicked
 	onlyWhenOpened = false, -- (2.9.5) "Only when I open it": no offer, tip or news card comes up by itself (UI.MayOpen, UI.Toast)
 	nextStop = true,        -- "Next stop rides" (UI.Bird): the self-appearing "Next stop" card; its own switch, not under Suggestions or Flight offers
 	askRemoved = true,      -- "Ask to keep a note when I am removed after a summon" (Warlocks only; a later step)
 	streamMark = false,     -- (2.7.2) "Streaming: login cover marker": a tiny block drawn while in the world, for the Streamer Kit's login cover (UI.StreamMark); off by default
-	streamHide = false,     -- (2.7.1) "Streaming: hide names": Wyft's own windows show other players as "Rider 1" / "Driver 2" (W.ShowName); display only, off by default
+	streamHide = false,     -- (2.7.1) "Streaming: hide names": WarDash's own windows show other players as "Rider 1" / "Driver 2" (W.ShowName); display only, off by default
 	theme = "classic",      -- window theme: "classic", "daylight", "night", "fel", "ember", "contrast", "parchment", "ocean" or "rose" (Theme.Tokens)
 	glass = 20,             -- (2.9.1) "Glass": 0..40 percent of a living skin's backdrop through the cards' fills (T.GlassPercent); none in other looks
 }
@@ -881,9 +884,9 @@ function W.CheckWuberHour()
 end
 W.BALLER_SHADES_SECS = 3 * 86400
 W.BALLER_SHADES_EVERY = 1200 -- s: the shades still worn are told to the channel at most this often (Net.Rides, kind U "4")
-W.BALLER_BADGE_TEX = "Interface\\AddOns\\Wyft\\Media\\badge_baller_silver"
-W.BALLER_SHADES_TEX = "Interface\\AddOns\\Wyft\\Media\\fx\\baller_shades"
-W.XMAS_HAT_TEX = "Interface\\AddOns\\Wyft\\Media\\fx\\xmas_hat"
+W.BALLER_BADGE_TEX = "Interface\\AddOns\\WarDash\\Media\\badge_baller_silver"
+W.BALLER_SHADES_TEX = "Interface\\AddOns\\WarDash\\Media\\fx\\baller_shades"
+W.XMAS_HAT_TEX = "Interface\\AddOns\\WarDash\\Media\\fx\\xmas_hat"
 
 -- 2.9.0 Christmas hat: server time decides 24 & 25 Dec (falls back to local date if server time is missing),
 -- repeats every year, turns off on 26 Dec. Session-only preview override via /wuber xmas.
@@ -953,9 +956,9 @@ W.GLOW = {
 	NOVA_MAX = 7200,       -- SUPERNOVA time left never goes over this
 	NOVA_BACK = 6,         -- bars after SUPERNOVA burns out (BLAZING), and it builds again
 	TICK_CAP = 120,        -- most seconds one tick may add to the road clock
-	VER = "2.9.0",         -- the first Wyft that knows GLOW UP
-	TEX = "Interface\\AddOns\\Wyft\\Media\\fx\\glow_ui", -- the screens' atlas (rider sign, tier badges)
-	ART = "Interface\\AddOns\\Wyft\\Media\\fx\\glow_up\\", -- the over-head sheets (FX.Nameplates GL.SHEETS)
+	VER = "2.9.0",         -- the first WarDash that knows GLOW UP
+	TEX = "Interface\\AddOns\\WarDash\\Media\\fx\\glow_ui", -- the screens' atlas (rider sign, tier badges)
+	ART = "Interface\\AddOns\\WarDash\\Media\\fx\\glow_up\\", -- the over-head sheets (FX.Nameplates GL.SHEETS)
 	STARS = 5,             -- gold stars over every lit driver, at every tier (never fewer)
 	STAR_BOOST = 1.25,     -- the stars drawn this much bigger and brighter than the art's own size and light
 	MAX_PLATES = 8,        -- at most this many glows over heads at once (pooled)
@@ -971,7 +974,7 @@ W.CHAR_DEFAULTS = {
 	service = "",           -- the name riders see; "" = the character's name
 	team = 1,               -- Warlocks summoning together (1..3); riders bring 3 - team helpers
 	badge = "",             -- the driver's badge (an id from W.BADGES), beaconed; "" none
-	starter = true,         -- "List me in Wyft's starter list": false is sent as D's last field "0"
+	starter = true,         -- "List me in WarDash's starter list": false is sent as D's last field "0"
 	-- 2.0: the built-in driver engine (W.Drive, Drive_*.lua). team above is no
 	-- longer read (the beacon's team is counted from the crew in the group).
 	paused = false,         -- no new invites; rides under way carry on
@@ -992,7 +995,7 @@ W.CHAR_DEFAULTS = {
 	forYouDismissed = {},   -- 2.6.3 05a: { ["kind:place"] = "YYYYMMDD" } hidden until next server day
 	pioneerRaceHidden = false, -- 2.6.4 04a: true once the driver clicks close on the Pioneer race line
 	ownServiceNudged = false, -- 2.6.4 05e: true once the 25-click Warlock nudge was shown and closed/accepted
-	helperSummons = 0,        -- "Get Wyft Helper" card (UI.Bird): completed summons on this character as a driver
+	helperSummons = 0,        -- "Get WarDash Helper" card (UI.Bird): completed summons on this character as a driver
 	wuberHourAuto = false,    -- 2.9.1 WYFT HOUR: auto-join every day (Settings > Driving)
 	wuberHourJoinDay = 0,     -- 2.9.1 WYFT HOUR: realmDay joined for today
 	wuberHourSkipDay = 0,     -- 2.9.1 WYFT HOUR: realmDay skipped for today
@@ -1069,8 +1072,9 @@ local function quietPopups(db)
 	db.popupsOff = true
 end
 function W.InitDB()
-	if type(WyftDB) ~= "table" then WyftDB = {} end
-	local db = WyftDB
+	-- (until 0.5.0 the addon was called Wayfare: its settings are taken over once, while its folder still loads them)
+	if type(WarDashDB) ~= "table" then WarDashDB = type(WayfareDB) == "table" and WayfareDB or {} end
+	local db = WarDashDB
 	local had = next(db) ~= nil -- saved data from before this load
 	quietPopups(db)
 	fill(db, W.DEFAULTS)

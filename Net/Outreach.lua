@@ -49,6 +49,8 @@ local plain, str, num = W.Plain, W.Str, W.Num
 
 do
 W.ADVERT_TAG = "[Wuber]"
+-- (WarDash) A fare under the shared network's lowest is only bookable with WarDash: its advert says so, and Wuber does not read it.
+local function tagFor(price) return price < W.MIN_PRICE and "[WarDash]" or W.ADVERT_TAG end
 W.ADVERT_GAP = 900
 NETK.ADVERT_MAX = 200
 local ADVERT_CHANNELS = { "services", "trade", "lookingforgroup", "general" }
@@ -56,9 +58,8 @@ W.ADVERT_CHANNELS = ADVERT_CHANNELS
 W.net.advertsHeard = 0  -- tagged lines heard this session
 W.net.advertsPosted = 0
 
-local DEFAULT_TAIL = ". Pay after you land. /w me or get the Wyft addon. Warlocks: it sells for you too."
-local OLD_TAIL = ". Pay after you land. /w me or use my Wyft addon (on curse), you can also set it up and become a driver"
-local DEFAULT_TAIL_PATTERNS = { DEFAULT_TAIL:gsub("%p", "%%%0"), OLD_TAIL:gsub("%p", "%%%0") }
+local DEFAULT_TAIL = ". Pay after you land. /w me."
+local DEFAULT_TAIL_PATTERNS = { (DEFAULT_TAIL:gsub("%p", "%%%0")) }
 
 -- The advert line for a dest and price (copper): at most 200 bytes, no links or codes.
 -- (2.9.1) wuberHour: when true, uses the "It's gone 4:20pm, it's WUBER HOUR" voice (WUBER HOUR kept in English).
@@ -66,7 +67,7 @@ function W.AdvertText(dest, price, wuberHour)
 	local d = W.CleanDest(dest)
 	local p = W.ExactPlace and W.ExactPlace(d)
 	if p then d = p.name end
-	price = math.max(W.MIN_PRICE, localInt(price) or W.MIN_PRICE)
+	price = math.max(W.LOWEST_FARE, localInt(price) or W.MIN_PRICE)
 	if wuberHour then
 		local body
 		if d ~= "" and d ~= "Unknown" then
@@ -74,7 +75,7 @@ function W.AdvertText(dest, price, wuberHour)
 		else
 			body = "It's gone 4:20pm, it's WYFT HOUR! Summons " .. W.Money(price)
 		end
-		return W.Clean(W.ADVERT_TAG .. " " .. body, NETK.ADVERT_MAX)
+		return W.Clean(tagFor(price) .. " " .. body, NETK.ADVERT_MAX)
 	end
 	local head
 	if d ~= "" and d ~= "Unknown" then
@@ -82,7 +83,7 @@ function W.AdvertText(dest, price, wuberHour)
 	else
 		head = "Selling summons, " .. W.Money(price)
 	end
-	return W.Clean(W.ADVERT_TAG .. " " .. head .. DEFAULT_TAIL, NETK.ADVERT_MAX)
+	return W.Clean(tagFor(price) .. " " .. head .. DEFAULT_TAIL, NETK.ADVERT_MAX)
 end
 
 -- The game names its own channels in the client's language: "Allgemein - Dalaran" on a German
@@ -239,7 +240,7 @@ function W.AdvertOwnText(text)
 	end
 	-- (the spam check reads the driver's own words, not what Wuber
 	-- filled in: the guild's name, the service name and the fare never trip it)
-	local why = W.SentenceSpam and W.SentenceSpam(W.AdvertWords(t), true)
+	local why = W.SentenceSpam and W.SentenceSpam((W.AdvertWords(t):gsub("[Ss]elling summons", " ")), true)
 	if why and why ~= "letters" then return nil, "spam", why end
 	-- the editor's limit counts the driver's own words; the tag and its space go in front on top of it
 	return W.Clean(W.ADVERT_TAG .. " " .. t, NETK.ADVERT_MAX + #W.ADVERT_TAG + 1)
@@ -279,6 +280,8 @@ function W.AdvertPlan(dest, price, opts)
 		local why, reason
 		text, why, reason = W.AdvertOwnText(opts.text)
 		if not text then return nil, why, reason end
+		local tag, new = W.ADVERT_TAG, tagFor(localInt(price) or W.MIN_PRICE)
+		if new ~= tag and text:sub(1, #tag) == tag then text = new .. text:sub(#tag + 1) end
 	else
 		text = W.AdvertText(dest, price)
 	end

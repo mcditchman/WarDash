@@ -270,7 +270,7 @@ end
 -- She may only have logged off: she is listed again by her next word after CHECK_AGAIN.
 local gone = {}
 local CHECK_AGAIN = { 60, 600, 1800 } -- seconds she stays off after the 1st, 2nd, 3rd (and any later) bounce
-local CHECK_EVERY, CHECK_MAX = 2, 10  -- one question in this many seconds, at most so many each time Wyft Eats opens
+local CHECK_EVERY, CHECK_MAX = 2, 10  -- one question in this many seconds, at most so many each time WarDash Eats opens
 local checkOn, checkLeft = false, 0
 local askedMages = {} -- key -> clock() of that question: one a session is enough, unless she bounced
 Mod.gone = gone
@@ -400,14 +400,14 @@ end
 ---------------------------------------------------------------------------
 
 local askAt = nil      -- buyer: clock() her last ask went
-local askToken = nil   -- buyer: the try that waits for her channel name (Wyft Eats opened before it was joined)
+local askToken = nil   -- buyer: the try that waits for her channel name (WarDash Eats opened before it was joined)
 local answeredAt = nil -- Mage: clock() her beacon last answered an ask
 
 -- nil when this player may ask now, else the first rule that says no
 local function askWhy()
 	if not Eats.IsOn() then return "off" end
 	if delivering or Eats.IsMage() then return "mage" end -- (a Mage conjures her own)
-	if W.db and W.db.eatsCard == false then return "card" end -- (no Eats card: Wyft Eats is hidden for this player)
+	if W.db and W.db.eatsCard == false then return "card" end -- (no Eats card: WarDash Eats is hidden for this player)
 	if W.InInstance() then return "instance" end
 	local o = type(Eats.MyOrder) == "function" and Eats.MyOrder() or nil
 	if type(o) == "table" and (o.state == "waiting" or o.state == "accepted") then return "order" end -- (her Mage is known)
@@ -421,7 +421,7 @@ Mod.askWhy = askWhy
 function Mod.windowOpen()
 	local UI = W.UI
 	if type(UI) ~= "table" or type(UI.IsShown) ~= "function" then return false end
-	local ok, shown = pcall(UI.IsShown)
+	local ok, shown = pcall(UI.Looking or UI.IsShown) -- (the phone or the classic window)
 	return ok and shown == true
 end
 

@@ -104,7 +104,7 @@ local REPLY_TIPS = W.LWords(function()
 	local unclearTip = W.L["Not a clear request for a place you serve"]
 	local s2Tip = W.L["Already whispered them this hour"]
 	local n10Tip = W.L["Hourly limit reached"]
-	local n13Tip = W.L["Another Wyft driver answered them"]
+	local n13Tip = W.L["Another WarDash driver answered them"]
 	return {
 		S2 = s2Tip,
 		N3 = busyTip,
@@ -208,7 +208,7 @@ function DR.ManualReplyState(c)
 		local dealPrice = DR.AgreedPrice and DR.AgreedPrice(c) or nil
 		local line = (dealPrice and DR.DealText and DR.DealText(placeOrWhy, dealPrice))
 			or (DR.ReplyText and DR.ReplyText(placeOrWhy)) or ""
-		local head = W.L["Whispers them Wyft's reply, once."]
+		local head = W.L["Whispers them WarDash's reply, once."]
 		local tip = line ~= "" and (head .. "\n" .. line) or head
 		return "live", tip, placeOrWhy
 	end

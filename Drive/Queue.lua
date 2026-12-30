@@ -92,12 +92,12 @@ function DR.AgreedPrice(c)
 	if type(c) ~= "table" then return nil end
 	local ap = tonumber(c.agreedPrice)
 	if ap and ap == ap and ap > 0 then
-		return math.max(W.MIN_PRICE or 5000, math.floor(ap))
+		return math.max(W.LOWEST_FARE, math.floor(ap))
 	end
 	local a = tonumber(c.agreed)
 	if not a or a ~= a then return nil end
 	local mine = DR.PriceFor and DR.PriceFor(c.agreedFor) or (DR.EffectivePrice and DR.EffectivePrice()) or tonumber(DR.char().price) or 0
-	a = math.max(W.MIN_PRICE or 5000, math.floor(a))
+	a = math.max(W.LOWEST_FARE, math.floor(a))
 	-- (2.9.13) nor does a deal cost more than anybody else pays now: in WUBER HOUR the price is under most deals
 	if a >= (DR.EffectivePrice and DR.EffectivePrice(mine) or mine) then return nil end
 	return a
@@ -858,7 +858,7 @@ local function publicLine(text, sender, inMarket)
 	local key
 	key, sender = heardKey(sender)
 	if not key or DR.NeverRider(key) then return end
-	if W.HeardDriver and W.HeardDriver(key) then return end -- another Wyft driver
+	if W.HeardDriver and W.HeardDriver(key) then return end -- another WarDash driver
 	-- (buyers are read only while selling with "watch public chat" on;
 	-- a closed driver's chat costs nothing here. Net still reads "[Wuber]" adverts for discovery.)
 	local opts = o()
@@ -1783,7 +1783,7 @@ local function applyConfig(mine, a, b, c3, d, e, f, g, h, i, j, k)
 	-- (FAB-03) a crew member's own values are kept aside before the captain's replace them (Drive.Team puts them back)
 	if ch.captain ~= "" and DR.KeepOwnConfig then DR.KeepOwnConfig() end
 	local price = W.Int(b)
-	if price then ch.price = math.max(W.MIN_PRICE or 5000, math.min(99999999, price)) end
+	if price then ch.price = math.max(W.LOWEST_FARE, math.min(99999999, price)) end
 	local mg = W.Int(c3)
 	if mg then opts.maxGroup = math.max(3, math.min(40, mg)) end
 	opts.kickAfter, opts.kickNow = (d == "1" or d == "2"), d == "2"
@@ -1880,7 +1880,7 @@ end
 -- A crew window's locked fare for a rider (ASK / ST, ): every window bills the same fare, whatever the price is now.
 local function lockPrice(c, price)
 	price = W.Int(price)
-	if not c or not price or price < (W.MIN_PRICE or 5000) then return end
+	if not c or not price or price < W.LOWEST_FARE then return end
 	price = math.min(99999999, price)
 	if c.price ~= price then
 		c.price = price
@@ -1893,7 +1893,7 @@ DR.LockPrice = lockPrice
 -- price): the deal is kept on my record too, so their ride stays at that price when it starts here.
 local function crewDeal(c, fare)
 	fare = W.Int(fare)
-	if not c or c.agreed or not fare or fare < (W.MIN_PRICE or 5000) then return end
+	if not c or c.agreed or not fare or fare < W.LOWEST_FARE then return end
 	if fare >= (DR.PriceFor and DR.PriceFor(c.station) or tonumber(DR.char().price) or 0) then return end
 	c.agreed, c.agreedFor, c.agreedAt = fare, c.station, GetTime()
 	c.price = fare

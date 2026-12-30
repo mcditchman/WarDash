@@ -32,7 +32,7 @@
 -- list of the drivers they hear. A ride is asked for, accepted and followed by addon
 -- whispers between the rider and the driver. See SPEC.md, "Protocol" and "Advisor fixes".
 --
--- Rider side:  W.drivers, W.ride, W.RequestRide, W.CancelRide, W.Rate, W.ClearRide, W.Ping,
+-- Rider side:  W.drivers, W.ride, W.RequestRide, W.CancelRide, W.ClearRide, W.Ping,
 --              W.RequestWhisper / W.CancelWhisper (text for the UI's secure buttons),
 --              W.AcceptInvite, W.AcceptSummon, W.LeaveGroup, W.Prominence,
 --              favourites (W.ToggleFav, W.IsFav), watch (W.ToggleWatch, W.IsWatched),
@@ -84,7 +84,7 @@ NETK.BEACON_GAP = 5      -- changes are beaconed at most once per this many seco
 NETK.Q_QUIET = 15        -- a driver answers at most one Q in this many seconds
 NETK.OFFER_WAIT = 20      -- after a summon's note, a rider whose game has not asked them says "no summon here"
 NETK.PING_GAP = 20       -- a rider sends Q at most once per this, and not after hearing one
-NETK.ACCEPT_WINDOW = 30  -- Wyft's own driver mode: unanswered requests get "N busy"
+NETK.ACCEPT_WINDOW = 30  -- WarDash's own driver mode: unanswered requests get "N busy"
 NETK.BURST = 4           -- messages that may go out at once
 NETK.RATE = 1            -- messages a second after that
 NETK.MAX_QUEUE = 40
@@ -153,9 +153,9 @@ end
 W.NetKind("G", {}, lateHandler("Net.Portal"))         -- portal tracker (driver -> rider)
 W.NetKind("V", {}, lateHandler("Net.Raincheck"))      -- raincheck (both ways)
 W.NetKind("W", { channel = true, whisperToo = true }, lateHandler("Net.Bounty")) -- want-to-go bounty
-W.NetKind("L", {}, lateHandler("Drive.Rank"))         -- 2.4: landed, the rider's own arrival report (rider -> driver; an older Wyft drops it)
-W.NetKind("Y", {}, lateHandler("Drive.Queue"))        -- summon accepted report (rider -> driver; an older Wyft drops it)
-W.NetKind("J", {}, lateHandler("Drive.ScrollHop"))    -- 2.6.1: Scroll of Liminal Passage hop ask/accept/decline (Wuber-to-Wyft only)
+W.NetKind("L", {}, lateHandler("Drive.Rank"))         -- 2.4: landed, the rider's own arrival report (rider -> driver; an older WarDash drops it)
+W.NetKind("Y", {}, lateHandler("Drive.Queue"))        -- summon accepted report (rider -> driver; an older WarDash drops it)
+W.NetKind("J", {}, lateHandler("Drive.ScrollHop"))    -- 2.6.1: Scroll of Liminal Passage hop ask/accept/decline (Wuber-to-WarDash only)
 W.NetKind("U", { channel = true, whisperToo = true }, function(...)
 	local m = W.Mod("Net.Rides")
 	if m and type(m.heardBaller) == "function" then return m.heardBaller(...) end
@@ -700,12 +700,15 @@ local function stopOf(name) -- (2.9.9: Net.ChannelSpread when name is one of its
 	return sp and sp.isName(name) and sp or nil
 end
 
+-- WarDash's own network (Net.Own, loaded last): its channel is hidden, moved and left like the others.
+local function ownNet() return W.modules["Net.Own"] and W.Mod("Net.Own") or nil end
 local function isOurChannel(s)
 	s = str(s)
 	if not s then return false end
 	s = s:lower():gsub("^%d+%.%s*", "")
 	if s == W.CHANNEL:lower() then return true end
 	if s == MAIN_CHANNEL:lower() then return true end -- (the old name, while the walk uses another)
+	if ownNet() and ownNet().isName(s) then return true end
 	local chan = chanMod()
 	return chan.isName ~= nil and chan.isName(s) == true or stopOf(s) ~= nil
 end
@@ -840,7 +843,7 @@ local fb = {
 	replyPending = {},  -- key -> true while our staggered answer to them waits (driver)
 	booked = {},        -- key -> when they asked us for a ride or it ended paid (driver)
 	bounced = {},       -- key -> { n, at, till }: "No player named" answers to our whispers in a row (any sign she is on ends the row: backOnline)
-	gone = {},         -- key -> true: a Wyft Helper name that bounced, off the Helper's list until she is heard again
+	gone = {},         -- key -> true: a WarDash Helper name that bounced, off the Helper's list until she is heard again
 	rejected = {},     -- key -> GetTime() when dropped/rejected (kept for 30 min)
 	reachPingAt = {},  -- key -> GetTime() of last 1-per-30m reachability ping whisper for channel drivers nothing vouches for
 	reachSent = {},    -- times of those sent inside an opening round's allowance (NETK.OPEN_MAX), beside qSent
@@ -848,7 +851,7 @@ local fb = {
 	bounceAt = {},     -- key -> when a whisper of mine to them last came back "No player named"
 	unreached = {},    -- key -> { at, n, ... }: a driver whose name bounced and none of my whispers got to since (Net.Beacons Reach)
 }
-W.fallback = fb -- read by the tests and /wyft status
+W.fallback = fb -- read by the tests and /wardash status
 
 -- Whether a player's name bounced ("No player named") and she is still left alone at time t: the 5 minutes (a founder: 30)
 -- of fb.offlineUntil, or the longer wait of a name that bounced again (fb.bounced[key].till, set by Net.Rides).
@@ -1240,7 +1243,7 @@ local bar = { on = false, n = 0, untilT = 0, leaving = false } -- a channel the 
 
 -- Said instead of the 10-channels line when the join was refused for a password (requests go by whisper,
 -- the same as with no channel at all).
-local LOCKED_LINE = "The Wyft channel has a password; requests still work by whisper."
+local LOCKED_LINE = "The WarDash channel has a password; requests still work by whisper."
 local lastClear, clearLater -- when this character last cleared a password, and whether one more clear is waiting (Mod.channelPassword)
 
 -- A notice of a password on our channel (Net.Inbox). refused = false: a password was set; when we own the channel,
@@ -1351,6 +1354,7 @@ function Mod.leaveOurs(name)
 	local chan = chanMod()
 	local ours = low:find("^wuber") ~= nil
 		and (low == MAIN_CHANNEL:lower() or (chan.isName ~= nil and chan.isName(low) == true) or stopOf(low) ~= nil)
+	if not ours and ownNet() and ownNet().isName(low) then ours = true end
 	if not ours then
 		W.net.leaveRefused = (W.net.leaveRefused or 0) + 1
 		return false
@@ -1563,9 +1567,10 @@ local function giveBackGameNumbers()
 		if id and id <= KEEP_FREE and not gaveBackName[l] then
 			gaveBackName[l], gaveBack = true, true
 			W.net.gaveBack = (W.net.gaveBack or 0) + 1
-			local chan = chanMod()
+			local mine = ownNet() and ownNet().isName(name)
+			local chan = mine and NO_CHAN or chanMod()
 			if chan.leaveSent then chan.leaveSent(name) end
-			local slots = W.modules["Net.ChannelSlots"] and W.Mod("Net.ChannelSlots") or nil
+			local slots = not mine and W.modules["Net.ChannelSlots"] and W.Mod("Net.ChannelSlots") or nil
 			if slots and type(slots.noteLeft) == "function" then slots.noteLeft(name) end
 			Mod.leaveOurs(name)
 		end
@@ -1647,7 +1652,7 @@ function W.CheckChannel(tryJoin)
 					W.net.lockedSaid = true
 					W.Print(LOCKED_LINE)
 				else
-					W.Print("Couldn't join the Wyft network. You may be in 10 chat channels already. You may see fewer drivers, but requests still work by whisper.")
+					W.Print("Couldn't join the WarDash network. You may be in 10 chat channels already. You may see fewer drivers, but requests still work by whisper.")
 				end
 			end
 		end)

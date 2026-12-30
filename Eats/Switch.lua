@@ -15,7 +15,7 @@
 --
 local _, W = ...
 local Eats = W.Mod("Eats.Core")
-Eats.ENABLED = true -- THE CODE SWITCH: false = Wyft Eats is not built into this Wyft (nothing of it registers or runs)
+Eats.ENABLED = true -- THE CODE SWITCH: false = WarDash Eats is not built into this WarDash (nothing of it registers or runs)
 Eats.RANKS = true   -- THE RANK PICKER SWITCH: on in 2.6.1 (buyer's water/food picker and made-to-order Mages)
 local Mod = W.Module("Eats.Switch", { "Eats.Core" })
 if not Eats.ENABLED then return end
@@ -40,10 +40,10 @@ function Eats.Command(rest)
 	if word == "off" then Eats.SetOn(false) elseif word == "on" then Eats.SetOn(true) end
 	local state, why = Eats.State()
 	if state == "off" then
-		W.Print(W.L["Wyft Eats is off (Settings)"])
+		W.Print(W.L["WarDash Eats is off (Settings)"])
 	elseif state == "unavailable" then
-		W.Print(why == "error" and W.L["Wyft Eats is unavailable on this client (it hit an error)"] or W.L["Wyft Eats is unavailable on this client"])
+		W.Print(why == "error" and W.L["WarDash Eats is unavailable on this client (it hit an error)"] or W.L["WarDash Eats is unavailable on this client"])
 	elseif state == "on" then
-		W.Print(W.L["Wyft Eats is on."])
+		W.Print(W.L["WarDash Eats is on."])
 	end
 end

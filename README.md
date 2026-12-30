@@ -1,30 +1,32 @@
-# Wyft
+# WarDash
 
-Call a summon like a ride on WoW Forever: see which Warlocks are online, where they are and their price.
+Summons, portals, food and water for WoW Forever in one plain window. `/wardash` or `/wd` opens it.
 
-Wyft is a fork of [Wuber](https://www.curseforge.com/wow/addons/wuber) 2.9.31 by Anita Lift, under GPL-3.0.
-It uses the same network, so Wyft and Wuber players can see and book each other.
+- **Travel**: every Warlock's summon and every Mage's portal, filtered by place and sorted by price. `/wd ratchet` filters straight away. After a request a small window follows the trip step by step; it can be dragged and closed, and the minimap button brings it back. Click the star on a row to keep that player at the top.
+- **Provisions**: Mages who deliver conjured water and food.
+- **My Services**: list yourself, as a Warlock (price, place, clickers, riders) or as a Mage (food and water, or portals).
+- **History** and **Settings**. Settings also has **Messages**: every whisper and advert WarDash writes for you, to change in your own words. The request whisper ("WTB summon to ... for ...") is fixed, because the Warlock's addon reads it.
 
-**Only run one of the two at a time.**
+It speaks on two networks at once:
 
-## What Wyft changes (modified 29 Dec 2026)
+| | Shared with Wuber and Wyft | WarDash's own |
+|---|---|---|
+| Summons from 50s | yes | yes |
+| Summons under 50s | no, the other addons hide them | yes |
+| Food and water | yes | no |
+| Mage portals | no | yes |
 
-- No VIG: the signed key, its badge and its place above cheaper drivers are gone.
-- No founder perks: no special characters, crown, tie-break or private directory.
-- No starter list of driver names that are contacted first.
-- No hidden lists: the lists that hid named characters or their summon counts are gone.
-- No "newer Wuber" notices.
+Run only one of the three addons at a time. WarDash's own network is a second hidden chat channel (`WarDashRideA` or `WarDashRideH`), held only while the addon is in use.
 
-## What stays the same
+## Tests
 
-- Your favourites come first, because you picked them.
-- WUBER HOUR (shown as WYFT HOUR): during that hour, any driver who opts into the price cap is listed first.
+    lua5.1 tools/test.lua
+    lua5.1 tools/test_import.lua
+    lua5.1 tools/test_rename.lua
+    lua5.1 tools/test_window.lua . WarDash.toc MAGE
+    lua5.1 tools/test_window.lua . WarDash.toc WARLOCK
+    lua5.1 tools/test_network.lua . [folder of the real Wuber]
 
-## Limits
+## Credits and licence
 
-- Players still on Wuber see Wuber's ranking.
-- Chat lines tagged `[Wuber]` keep that tag so both addons recognise them.
-
-## Coming from Wuber
-
-Log in once with both Wuber and Wyft enabled. Wyft copies your achievements, ride history, favourites and driver stats. Then disable Wuber yourself.
+Built on [Wyft](https://github.com/tidewarden/Wyft) by tidewarden, which is built on [Wuber](https://github.com/WuberAddon/wuber) by Anita Lift. The network, summoning and food code is theirs; the window is new. Changed since Wyft 1.0.3, from December 2026: the phone app, map pins, star ratings and Stowaways are gone; the classic window, the ride window, Mage portals, fares under 50s, the message editor and our own network were added. GPL-3.0-only, see LICENSE.

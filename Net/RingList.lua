@@ -96,7 +96,7 @@ function Mod.ensure()
 	if not registered then
 		registered = true
 		W.NetKind("M", {}, function(...) return Mod.heard(...) end)
-		W.NetKind("Z", {}, function(...) return Mod.heardZ(...) end) -- 2.6.5: the packed list (an older Wyft drops the kind)
+		W.NetKind("Z", {}, function(...) return Mod.heardZ(...) end) -- 2.6.5: the packed list (an older WarDash drops the kind)
 		W.NetKind("I", {}, function(...) return Mod.heardI(...) end) -- 2.6.5: the code list (the same)
 		W.Mod("Net.Beacons").turnTable = Mod.turnTable -- 2.6.5: the answer to a table question goes with the plain answers
 	end

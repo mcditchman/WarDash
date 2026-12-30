@@ -32,7 +32,7 @@ local joinReady, hideChannel, isOurChannel, myKey, now = BaseMod.joinReady, Base
 local netHandler = BaseMod.netHandler
 local CX, comm = CommunityMod.CX, CommunityMod.comm
 local heardBeacon, heardPing, heardWhisperPing, impl, tickBeacon = BeaconsMod.heardBeacon, BeaconsMod.heardPing, BeaconsMod.heardWhisperPing, BeaconsMod.impl, BeaconsMod.tickBeacon
-local heardCancel, heardRating, heardRequest, tickIncoming = RequestsMod.heardCancel, RequestsMod.heardRating, RequestsMod.heardRequest, RequestsMod.tickIncoming
+local heardCancel, heardRequest, tickIncoming = RequestsMod.heardCancel, RequestsMod.heardRequest, RequestsMod.tickIncoming
 local heardAccept, heardDecline, heardQueue, heardStage, restoreRide = RidesMod.heardAccept, RidesMod.heardDecline, RidesMod.heardQueue, RidesMod.heardStage, RidesMod.restoreRide
 local db = FavouritesMod.db
 local goodName, heardGossip, maybeGossip, rememberPeer, round = DiscoveryMod.goodName, DiscoveryMod.heardGossip, DiscoveryMod.maybeGossip, DiscoveryMod.rememberPeer, DiscoveryMod.round
@@ -114,7 +114,8 @@ local function pruneHeardOrder()
 end
 
 W.On("CHAT_MSG_ADDON", function(prefix, text, chan, sender, _, _, localID, chanName)
-	if str(prefix) ~= W.PREFIX then return end
+	prefix = str(prefix)
+	if prefix ~= W.PREFIX and not (prefix == W.OWN_PREFIX and W.Mod("Net.Own").rideWhisper(text, chan, sender)) then return end
 	local addr = address(sender)
 	local name = W.CleanName(addr)
 	local key = W.Key(addr)
@@ -211,6 +212,8 @@ W.On("CHAT_MSG_ADDON", function(prefix, text, chan, sender, _, _, localID, chanN
 	if kind == "D" then
 		heardBeacon(addr, name, key, f, proto, chan, viaComm)
 	elseif kind == "X" then
+		-- (WarDash: a Warlock whose fare went under the shared network's lowest closes there and stays open on ours)
+		if W.Mod("Net.Own").holds(key) then return end
 		if W.drivers[key] then
 			W.drivers[key] = nil
 			W.Fire("DRIVERS")
@@ -258,7 +261,7 @@ W.On("CHAT_MSG_ADDON", function(prefix, text, chan, sender, _, _, localID, chanN
 	elseif kind == "C" then
 		heardCancel(key, f)
 	elseif kind == "T" then
-		heardRating(addr, name, key, f)
+		return -- (a star rating from a rider with Wuber or Wyft: WarDash has no ratings)
 	elseif kind == "A" then
 		heardAccept(addr, key, f)
 	elseif kind == "N" then
@@ -433,11 +436,9 @@ W.OnLogin(function()
 	end
 	addFilters()
 	round.loginAt = now()
-	db().ruleset = W.RulesetSure() -- for tools/build-seeds.js and the Wyft Helper (2.8.2: never a guess)
-	W.Safe("restore finished", W.RestoreFinished)
+	db().ruleset = W.RulesetSure() -- for tools/build-seeds.js and the WarDash Helper (2.8.2: never a guess)
+	W.db.netFinished = nil -- (kept for ratings until 0.2)
 	W.Safe("restore reach", BeaconsMod.restoreReach)
-	local fxm = W.Mod("FX.Moments") -- (it loads later: its moments for the saved ride are marked seen first)
-	if fxm and fxm.markRestored then W.Safe("restore moments", fxm.markRestored) end
 	W.Safe("restore ride", restoreRide)
 	if W.OnNetwork() then
 		W.CheckChannel(false) -- after a /reload: still in it, beacon at once
@@ -458,7 +459,7 @@ W.OnLogin(function()
 		end)
 	end
 	W.Every(10, function() W.CheckChannel(true) end) -- joins are still at most one per 10 s
-	comm.startAt = now() + CX.START -- the community after WuberNet (see "The Wyft community")
+	comm.startAt = now() + CX.START -- the community after WuberNet (see "The WarDash community")
 	if W.CheckWuberHour then W.Safe("wuber hour", W.CheckWuberHour) end
 	W.Every(1, tick)
 end)

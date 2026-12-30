@@ -163,7 +163,7 @@ local function driving() return SlotsMod.tester ~= nil and SlotsMod.tester() == 
 local function uiShown()
 	local UI = W.UI
 	if type(UI) ~= "table" or type(UI.IsShown) ~= "function" then return false end
-	local ok, shown = pcall(UI.IsShown)
+	local ok, shown = pcall(UI.Looking or UI.IsShown) -- (the phone or the classic window)
 	return ok and shown == true
 end
 

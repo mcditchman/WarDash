@@ -79,11 +79,11 @@ local COLORS = {
 -- (localisation) the big button's words for a whisper it holds, shown to the driver only (Drive.Plan puts the
 -- rider's name after or between them): looked up by message kind, never saved, sent or compared
 local VERB = W.LWords(function() return { thanks = W.L["Thank"], tip = W.L["Thank"], price = W.L["Answer"], offer = W.L["Price for"], refuse = W.L["Refuse"], pay = W.L["Remind"],
-	short = W.L["Remind"], busy = W.L["Answer"], greet = W.L["Greet"], getapp = W.L["Wyft tip for"], moved = W.L["Say sorry to"], where = W.L["Ask"],
+	short = W.L["Remind"], busy = W.L["Answer"], greet = W.L["Greet"], getapp = W.L["WarDash tip for"], moved = W.L["Say sorry to"], where = W.L["Ask"],
 	mailpay = W.L["Tell"] } end)
 local SAY = W.LWords(function() return { thanks = W.L["thanks"], tip = W.L["thanks for the tip"], price = W.L["the price"], offer = W.L["the price"], refuse = W.L["why not"],
 	pay = W.L["a reminder to pay"], short = W.L["the rest is due"], busy = W.L["they're in a group"], greet = W.L["the greeting"],
-	getapp = W.L["how to get Wyft"], moved = W.L["that you've moved"],
+	getapp = W.L["how to get WarDash"], moved = W.L["that you've moved"],
 	where = W.L["a question about where to go"], mailpay = W.L["how to pay by mail"] } end)
 
 local state = { docked = nil, sig = nil, due = false, flashing = false }
@@ -169,7 +169,7 @@ end
 -- Raid summons (2.1): the queue of raiders, and who takes whom
 ---------------------------------------------------------------------------
 
-local CALL_AGAIN = 30 -- a summoner without Wyft is asked again after this long
+local CALL_AGAIN = 30 -- a summoner without WarDash is asked again after this long
 local CALLOUT_COOLDOWN = 20 -- never post a summon callout twice for the same rider within 20 s
 local calls = {}      -- [summoner key] = { name, at }: the runner asked them in party/raid chat
 DR.calls = calls
@@ -916,7 +916,7 @@ end
 -- while one is on the way" is on here: for the crew, or only in this window's own settings. What the driver can change
 -- first comes first. Returns an id (its words: DR.PortalWhyLine), the crew leader's key for "old", and how many crew
 -- clickers are counted here (always). "off", "unheard" and "turn" have no words on the button.
-local WHY_VERSION = "2.7.5" -- the first Wyft that sends the setting to its crew (CFG field 15)
+local WHY_VERSION = "2.7.5" -- the first WarDash that sends the setting to its crew (CFG field 15)
 function DR.PortalWhy(caster)
 	local n = DR.PortalClickers(W.myKey, true, caster)
 	if mode() == "raid" or not W.IsWarlock() or call("CantSummon", W.myKey) == true then return nil, nil, n end -- (clicks, like any other class)
@@ -1719,7 +1719,7 @@ end
 -- next rider (the button's own reason; with no portal up, as if the other Warlock's were).
 -- (people paste it: no name in it)
 local WHY_DEBUG = { off = "the setting is off here", unheard = "the crew leader's settings were not heard yet",
-	old = "the crew leader's Wyft is older than " .. WHY_VERSION }
+	old = "the crew leader's WarDash is older than " .. WHY_VERSION }
 local function whyLine()
 	local _, caster = DR.RitualBusy(myStation())
 	if caster == nil or caster == W.myKey then

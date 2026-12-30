@@ -49,9 +49,9 @@ GF.DRAFT_WORDS = W.LWords(function() return {
 	listButton = W.L["List me in the Group Finder"],                                    -- draft
 	removeButton = W.L["Remove my listing"],                                            -- draft
 	searchButton = W.L["Search the Group Finder"],                                      -- draft
-	searchTip = W.L["Checks the game's Group Finder for Wyft summon listings."],       -- draft
+	searchTip = W.L["Checks the game's Group Finder for WarDash summon listings."],       -- draft
 	card = W.L["In the Group Finder, %s"],                                              -- draft: the driver card line (%s = zone)
-	extra = W.L["%d more listings mention Wyft: open the Group Finder"],               -- draft: the count line
+	extra = W.L["%d more listings mention WarDash: open the Group Finder"],               -- draft: the count line
 	stillListed = W.L["You are offline but still listed in the Group Finder"],          -- draft: the reminder
 	steps = W.L["Open the Group Finder, go to List yourself, choose the Custom category, pick a Playstyle, click the Note box and type the note below by hand, then List me."], -- draft: the sheet's steps
 	busy = W.L["Searching..."],                                                    -- draft: why the search button waits

@@ -8,7 +8,7 @@
 --   median, so one slow ride does not move it),
 --   DR.CountAuto, DR.CountWrong, DR.AutoRecord, DR.AutoRecordText,
 --   DR.CountRide (a full fare from a rider who left the group a moment ago: Drive.Queue's applyPaid),
---   DR.LogRating, DR.RatingSummary, DR.MedalStats, DR.LogThankYou, DR.HearThank, DR.RecentThanks,
+--   DR.MedalStats, DR.LogThankYou, DR.HearThank, DR.RecentThanks,
 --   DR.RidesEdits (2.8.2: how many rides lines were rewritten in place, for Core.Wrapped's memory)
 -- Internals: (none)
 -- Uses: (none)
@@ -57,11 +57,11 @@ local DR = W.Drive
 -- Caps (2.2, review #27: a smaller WuberDB, so logout and /reload stay quick): rides keep the
 -- earnings history; crew lines and public asks are only for the recent views. The hourly maps
 -- keep 120 days.
-local MAX_LINES = { rides = 10000, team = 2500, asks = 2500, ratings = 500, thanks = 50 }
+local MAX_LINES = { rides = 10000, team = 2500, asks = 2500, thanks = 50 }
 local MAX_DAYS = 120
 local MAX_HOURS = 24 * MAX_DAYS
 DR.LOG_MAX_LINES, DR.LOG_MAX_DAYS = MAX_LINES, MAX_DAYS
-local LISTS = { "rides", "team", "asks", "ratings", "thanks" }
+local LISTS = { "rides", "team", "asks", "thanks" }
 local MAPS = { "open", "seen", "wreq", "wdec", "rivals", "raid" }
 local MINUTE = 60
 local THANKS_DAYS = 30
@@ -152,7 +152,7 @@ local function session()
 end
 
 function DR.Log()
-	return log() or { v = 1, rides = {}, team = {}, asks = {}, ratings = {}, thanks = {}, open = {}, seen = {}, wreq = {}, wdec = {}, rivals = {}, raid = {} }
+	return log() or { v = 1, rides = {}, team = {}, asks = {}, thanks = {}, open = {}, seen = {}, wreq = {}, wdec = {}, rivals = {}, raid = {} }
 end
 
 -- No commas, bars or line breaks inside a field.
@@ -291,52 +291,6 @@ function DR.LogTeamRide(copper, name, cashierKey, payeeKey, mark)
 	push(l.team, marked(table.concat({ now(), copperOf(copper), field(name, 40), field(destNow(), 40), field(cashierKey, 40),
 		field(payeeKey or cashierKey, 40) }, ","), mark), MAX_LINES.team, "teamN")
 	changed()
-end
-
--- Ratings (2.6.2): keep rider ratings ("time,stars,rideId,buyer"), at most 500 lines,
--- refusing a rideId already seen in the last 50 lines so a /reload cannot double-count it.
-function DR.LogRating(rideId, buyer, stars)
-	rideId = field(rideId, 60)
-	local who = field(buyer, 40)
-	stars = tonumber(stars)
-	if rideId == "" or who == "" or not stars then return false end
-	stars = math.floor(stars)
-	if stars < 1 or stars > 5 then return false end
-	local l = log()
-	if not l then return false end
-	local list = l.ratings
-	local from = math.max(1, #list - 49)
-	for i = from, #list do
-		local line = list[i]
-		if type(line) == "string" then
-			local _, _, rid = line:match("^([^,]+),([^,]+),([^,]+),")
-			if rid == rideId then return false end
-		end
-	end
-	push(list, table.concat({ now(), stars, rideId, who }, ","), MAX_LINES.ratings)
-	changed()
-	if stars >= 5 and W.CheckMilestones then W.Safe("milestones", W.CheckMilestones) end
-	return true
-end
-
--- Returns average (one decimal) and count of logged ratings, or nil, 0 when empty.
-function DR.RatingSummary()
-	local l = log()
-	local list = l and l.ratings
-	if type(list) ~= "table" or #list == 0 then return nil, 0 end
-	local sum, n = 0, 0
-	for i = 1, #list do
-		local line = list[i]
-		if type(line) == "string" then
-			local s = tonumber(line:match("^[^,]+,([^,]+),"))
-			if s and s >= 1 and s <= 5 then
-				sum = sum + s
-				n = n + 1
-			end
-		end
-	end
-	if n == 0 then return nil, 0 end
-	return math.floor((sum / n) * 10 + 0.5) / 10, n
 end
 
 -- Thank-yous kept (2.6.4): last five whispers from riders after a paid ride, kept 30 days on this PC only.
@@ -1710,25 +1664,22 @@ end
 local function medalStats()
 	local l = log()
 	if not l then
-		return { paidRides = 0, hasShift = false, maxShift = 0, hasTip = false, fiveStars = false,
+		return { paidRides = 0, hasShift = false, maxShift = 0, hasTip = false,
 			riders = 0, nightShift = false, farPost = false, places = 0, rushHour = false }
 	end
 	local rides = type(l.rides) == "table" and l.rides or {}
-	local ratings = type(l.ratings) == "table" and l.ratings or {}
 	local sh = type(l.shift) == "table" and l.shift or nil
 	local shStart = sh and tonumber(sh.start) or nil
 	local shStop = shStart and tonumber(sh.stop) or nil
 	local offset = serverTzOffset()
 	local ridesN, lastRide = #rides, rides[#rides]
-	local ratingsN, lastRating = #ratings, ratings[#ratings]
 	local c = medalCache
 	if c and c.l == l and c.ver == medalVer and c.ridesN == ridesN and c.lastRide == lastRide
-		and c.ratingsN == ratingsN and c.lastRating == lastRating
 		and c.sh == sh and c.shStart == shStart and c.shStop == shStop and c.offset == offset
 		and (c.out.hasShift or c.openN == openCount(l.open)) then
 		return c.out
 	end
-	local out = { paidRides = 0, hasShift = false, maxShift = 0, hasTip = false, fiveStars = false,
+	local out = { paidRides = 0, hasShift = false, maxShift = 0, hasTip = false,
 		riders = 0, nightShift = false, farPost = false, places = 0, rushHour = false }
 	local shEnd = shStart and (shStop or now()) or nil
 	local shiftPaid, openHourPaid = 0, false
@@ -1779,15 +1730,8 @@ local function medalStats()
 			if times[i + 2] - times[i] <= 1200 then out.rushHour = true break end
 		end
 	end
-	for _, line in ipairs(ratings) do
-		if type(line) == "string" then
-			local s = tonumber(line:match("^[^,]+,([^,]+),"))
-			if s and s >= 5 then out.fiveStars = true break end
-		end
-	end
 	medalCache = {
 		l = l, ver = medalVer, ridesN = ridesN, lastRide = lastRide,
-		ratingsN = ratingsN, lastRating = lastRating,
 		sh = sh, shStart = shStart, shStop = shStop, offset = offset,
 		openN = out.hasShift and -1 or openCount(l.open), out = out,
 	}

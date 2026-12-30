@@ -1,4 +1,4 @@
-package-as: Wyft
+package-as: WarDash
 ignore:
   - README.md
   - tools

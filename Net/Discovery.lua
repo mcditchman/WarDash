@@ -43,7 +43,7 @@ local plain, str, num = W.Plain, W.Str, W.Num
 NETK.CHANNEL_FRESH = 90    -- a driver heard on the channel this recently needs no whispered Q
 NETK.ROUND_MAX = 8         -- whispered Qs per round
 NETK.ROUND_STEP = 1        -- seconds between them
-NETK.OPEN_EVERY = 60       -- a round this often while the Wyft window is open
+NETK.OPEN_EVERY = 60       -- a round this often while the WarDash window is open
 NETK.OPEN_BURST_GAP = 120  -- at most one full-pool opening burst per this many seconds
 NETK.OPEN_MAX = 40         -- whispered Qs in one opening burst (every known driver)
 NETK.CLOSED_EVERY = 300    -- ... and this often while it is closed (a smaller one)
@@ -435,7 +435,7 @@ local function loadHelperList(keepLogin)
 	helperState = { valid = true, outdated = outdated, count = count, driversCount = #drivers, made = made, checked = checked, loginAt = loginAt, drivers = drivers, asked = {}, askSeq = 0, loadedAt = now() }
 	if W.db and W.db.helperListMade ~= made then
 		W.db.helperListMade = made
-		W.Print(W.Lf("Wyft Helper connected: %d drivers to check on your realm type and faction.", #drivers))
+		W.Print(W.Lf("WarDash Helper connected: %d drivers to check on your realm type and faction.", #drivers))
 	end
 end
 
@@ -501,7 +501,7 @@ local function noChannel()
 	if now() - (helperState.loadedAt or now()) >= 10 then return true end
 	local UI = W.UI
 	if type(UI) ~= "table" or type(UI.IsShown) ~= "function" then return false end
-	local ok, shown = pcall(UI.IsShown)
+	local ok, shown = pcall(UI.Looking or UI.IsShown) -- (the phone or the classic window)
 	return ok and shown == true
 end
 
@@ -1287,7 +1287,7 @@ end
 local function uiShown()
 	local UI = W.UI
 	if type(UI) ~= "table" or type(UI.IsShown) ~= "function" then return false end
-	local ok, shown = pcall(UI.IsShown)
+	local ok, shown = pcall(UI.Looking or UI.IsShown) -- (the phone or the classic window)
 	return ok and shown == true
 end
 

@@ -9,16 +9,15 @@
 --   unknown item ids only through the first proof); else the buyer taps "I got it" (Eats.GotIt, the g message). Only then Eats.MarkDelivered(id, "trade" | "buyer"), once per
 --   order id; nothing readable means nothing counted, and the order still ends cleanly (its own timer). The game refusing
 --   the trade (design U8) is noted for the Mage (Eats.Refused: "The game refused the trade", Try again / Cancel). (2.9.6) A
---   trade window open with somebody who is not the order's Mage: Eats.TradeWarning says whom to pay, and a toast once. The
---   stars after a delivery: the rating t goes only after this client saw the delivery (Eats.Rate). Open trade on proven
+--   trade window open with somebody who is not the order's Mage: Eats.TradeWarning says whom to pay, and a toast once. Open trade on proven
 --   builds only (design U6, Eats.TradeOpenable: Eats.PROVEN_BUILDS or W.IsProven("trade-open"), never when blocked).
---   A small tally in WuberDB.eats (counts plus pairs, which saves for 7 days which buyers have rated; no positions, no ids).
+--   A small tally in WuberDB.eats (counts; no positions, no ids).
 --   Eats never calls W.AddTrip: an order is not a ride.
 -- API: Eats.PROVEN_BUILDS, Eats.TradeOpenable, Eats.ByHandText, Eats.TradeTicks, Eats.TradeWarning, Eats.ActiveOrder,
---   Eats.GotIt, Eats.Refused, Eats.ClearRefused, Eats.Seen, Eats.Rate, Eats.Rated, Eats.Tally, Eats.TAGS
--- Internals: REFUSALS, watch, other, seen, rated, refused, verified, pending, clock, stamp, dayOf, tally, bump, mine, conjured,
+--   Eats.GotIt, Eats.Refused, Eats.ClearRefused, Eats.Seen, Eats.Tally
+-- Internals: REFUSALS, watch, other, seen, refused, verified, clock, tally, bump, mine, conjured,
 --   partner, targetKey, orderWith, known, notMyMage, onShow, goods, onGoods, onAccept, prove, onInfo, check, onClosed, onBags, onError,
---   refusedOrder, proveBuyer, proveMage, heardG, countRating, heardT, slotItem
+--   refusedOrder, proveBuyer, proveMage, heardG, slotItem
 -- Uses: Eats.Core, Eats.Switch, Eats.Items, Eats.Net, Eats.Order
 -- Later: UI.Eats.Handover (the Mage's hand-over on the console, the buyer's strip and the stars), Eats.Titles (reads
 --   Eats.Tally().verified), Net.Rides (W.RideTrader, W.RideActive), Drive.Core (DR.IsCrewKey, DR.customers), UI.Toasts (UI.Toast)
@@ -40,9 +39,6 @@ Eats.TUNE.proofWait = 5 -- seconds after the trade closed in which the game's "t
 -- once W.Try saw the call return with no block (W.IsProven("trade-open")).
 Eats.PROVEN_BUILDS = {}
 
--- the optional tags of a rating (the t message's tag id); their words are in UI.Eats.Handover
-Eats.TAGS = { 1, 2 }
-
 -- the game's own lines for a trade it refused (design U8); looked up by name, compared only when plain
 local REFUSALS = { "ERR_TRADE_BAG_FULL", "ERR_TRADE_TARGET_BAG_FULL", "ERR_TRADE_MAX_COUNT_EXCEEDED",
 	"ERR_TRADE_TARGET_MAX_COUNT_EXCEEDED", "ERR_TRADE_BOUND_ITEM", "ERR_TRADE_QUEST_ITEM", "ERR_TRADE_TEMP_ENCHANT_BOUND",
@@ -53,30 +49,12 @@ local watch = nil    -- the trade window with an order's other party: { id, role
                      -- not readable (nil); session only)
 local other = nil    -- the buyer's order id while a trade window is open with somebody who is not its Mage (session only)
 local seen = {}      -- id -> "trade" | "buyer": this client saw the delivery (session only)
-local rated = {}     -- id -> stars given (the buyer) or heard (the Mage), once per order (session only)
 local refused = {}   -- id -> true: the game refused the trade (the Mage's side, session only)
 local verified = {}  -- id -> true: counted in the Mage's verified tally (session only)
-local pending = {}   -- id -> true: the Mage heard I got it; a rating makes it verified (design section 9)
 
 local function clock() return W.Num(GetTime and GetTime()) or 0 end
 
-local function stamp()
-	if type(time) == "function" then
-		local ok, v = pcall(time)
-		if ok and type(v) == "number" then return v end
-	end
-	return 0
-end
-
-local function dayOf(at)
-	if type(W.DayInfo) == "function" then
-		local ok, d = pcall(W.DayInfo, at)
-		if ok and type(d) == "number" then return d end
-	end
-	return math.floor(at / 86400)
-end
-
--- WuberDB.eats: { got (the buyer's orders received), delivered, verified, stars (sum), rated, pairs = { [mage|buyer] = time() } (7 days: which buyers have rated) }
+-- WuberDB.eats: { got (the buyer's orders received), delivered, verified }
 local function tally()
 	local db = W.db
 	if type(db) ~= "table" then return nil end
@@ -93,7 +71,7 @@ end
 
 function Eats.Tally()
 	local t, out = tally() or {}, {}
-	for _, k in ipairs({ "got", "delivered", "verified", "stars", "rated" }) do out[k] = tonumber(t[k]) or 0 end
+	for _, k in ipairs({ "got", "delivered", "verified" }) do out[k] = tonumber(t[k]) or 0 end
 	return out
 end
 
@@ -237,7 +215,7 @@ local function proveMage(id)
 	Eats.MarkDelivered(id, "trade")
 	seen[id] = seen[id] or "trade"
 	if not verified[id] then
-		verified[id], pending[id] = true, nil
+		verified[id] = true
 		bump("verified")
 	end
 end
@@ -481,66 +459,13 @@ end
 -- Eats.Seen(id) -> "trade" | "buyer" when this client saw the delivery, else nil
 function Eats.Seen(id) return seen[W.Plain(id) or ""] end
 
--- Eats.Rate(id, stars, tag) -> true once per order: the buyer rates 1-5 (tag: one of Eats.TAGS or nil) and the t goes
--- to the Mage, only after this client saw the delivery (the trade, or I got it)
-function Eats.Rate(id, stars, tag)
-	id = W.Plain(id) or ""
-	stars = tonumber(stars)
-	local o = Eats.Order(id)
-	if not (o and o.role == "buyer" and o.state == "delivered" and seen[id]) or rated[id] then return false end
-	if not stars or stars < 1 or stars > 5 then return false end
-	stars = math.floor(stars)
-	tag = tonumber(tag)
-	if tag and not (tag >= 0 and tag <= 99) then tag = nil end
-	if not Eats.Send(o.mageName, "t", { id = id, stars = stars, tag = tag }) then return false end
-	rated[id] = stars
-	W.Fire("EATS", "order")
-	return true
-end
-
-function Eats.Rated(id) return rated[W.Plain(id) or ""] end
-
 -- the Mage hears I got it from the order's buyer (the sender the game reported)
 local function heardG(msg, sender)
 	for _, o in ipairs(Eats.Offers()) do
 		if o.id == msg.id and o.state == "accepted" and o.buyer == sender.key then
-			if Eats.MarkDelivered(o.id, "buyer") and not verified[o.id] then pending[o.id] = true end
+			Eats.MarkDelivered(o.id, "buyer")
 			return
 		end
-	end
-end
-
--- the Mage hears the rating of a delivered order from its buyer: counted once per order, and at most once per
--- (buyer, Mage) pair per day (saved for 7 days); I got it plus a rating is still verified
-local function countRating(o)
-	local t = tally()
-	if not t then return true end
-	if type(t.pairs) ~= "table" then t.pairs = {} end
-	local now = stamp()
-	local cutoff = now - 7 * 86400
-	for k, v in pairs(t.pairs) do
-		if type(v) ~= "number" or v < cutoff then t.pairs[k] = nil end
-	end
-	local mageKey = W.Key(W.Me())
-	if type(mageKey) ~= "string" or mageKey == "" or type(o.buyer) ~= "string" or o.buyer == "" then return true end
-	local pair = mageKey .. "|" .. o.buyer
-	local prev = t.pairs[pair]
-	if type(prev) == "number" and dayOf(prev) == dayOf(now) then return false end
-	t.pairs[pair] = now
-	return true
-end
-
-local function heardT(msg, sender)
-	local o = Eats.Order(msg.id)
-	if not (o and o.role == "mage" and o.state == "delivered" and o.buyer == sender.key) or rated[o.id] then return end
-	rated[o.id] = msg.stars
-	if countRating(o) then
-		bump("rated")
-		bump("stars", msg.stars)
-	end
-	if pending[o.id] and not verified[o.id] then
-		verified[o.id], pending[o.id] = true, nil
-		bump("verified")
 	end
 end
 
@@ -602,8 +527,7 @@ on("UI_INFO_MESSAGE", onInfo)
 on("BAG_UPDATE_DELAYED", check)
 on("UI_ERROR_MESSAGE", onError)
 Eats.On("g", heardG)
-Eats.On("t", heardT)
-Mod.heardG, Mod.heardT, Mod.check = heardG, heardT, check
+Mod.heardG, Mod.check = heardG, check
 
 -- the Mage's own delivered count (any proof), once per order
 W.Listen("EATS", function(what, id)

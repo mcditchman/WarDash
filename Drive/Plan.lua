@@ -595,7 +595,7 @@ DR.WHY_IDS = { "clicker", "nobody", "old", "leader", "ticked", "shards", "cooldo
 function DR.PortalWhyLine(id, who)
 	if id == "clicker" then return W.Lf("only 1 clicker from your crew is here, two are needed") end
 	if id == "nobody" then return W.Lf("no clicker from your crew is here, two are needed") end
-	if id == "old" then return W.Lf("%s's Wyft is older than 2.7.5", tostring(who or W.L["a Warlock"])) end
+	if id == "old" then return W.Lf("%s's WarDash is older than 2.7.5", tostring(who or W.L["a Warlock"])) end
 	if id == "leader" then return W.Lf("your crew leader has the setting off") end
 	if id == "ticked" then return W.Lf("you are not ticked under %s", '"' .. W.L["Who summons?"] .. '"') end
 	if id == "shards" then return W.Lf("no Soul Shards on this Warlock") end
@@ -707,7 +707,7 @@ local function build(yields)
 	local raid = mode() == "raid"
 	if not call("IsOpen") then
 		plan.color, plan.title = "off", raid and W.L["Raid summons stopped"] or W.L["Closed"]
-		plan.sub = raid and W.L["click Start in Wyft's Drive tab"] or W.L["click Open in Wyft's Drive tab"]
+		plan.sub = raid and W.L["click Start in WarDash's Drive tab"] or W.L["click Open in WarDash's Drive tab"]
 		plan.here = raid and W.L["Click Start below to begin raid summons"] or W.L["Click Open below to start taking riders"]
 		-- floating with its console right under it: the pill is below
 		plan.below = raid and W.L["click Start below"] or W.L["click Open below"]

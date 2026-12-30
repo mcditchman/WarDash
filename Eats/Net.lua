@@ -34,7 +34,7 @@
 --                          rest (optional, 1 resting / 0 not resting / omitted unknown)
 --   m Mage's stage + position  id, stage (a accepted, r on the road, n near, h here), map id, x, y (all three empty: none),
 --                          cap (as on w), scroll (optional, as on a)
---   t rating   id, stars 1-5, tag id (0-99, empty: none)
+--   t rating   id, stars 1-5, tag id (0-99, empty: none): sent by Wuber and Wyft, read and dropped here
 --   g the buyer's "I got it"   id
 -- An unknown sub-letter, a protocol other than e1 or a malformed field: dropped silently. Extra fields at the end are
 -- ignored (a later version may add some). A handler gets (msg, sender): sender = { key, name, addr } as the game reported
@@ -64,7 +64,7 @@ local EATS = {
 	MAX_COUNT = 999,            -- a stock count on the beacon is at most this
 	MAX_FEE = 99999999,         -- a fee is at most this many copper (as NETK.MAX_PRICE)
 	ASK_EVERY = 60,             -- (2.8.3) a buyer's "any Mages?" ask goes on the channel at most once in this many seconds
-	ASK_TRY = 20,               -- (2.8.3) ... tried this long after Wyft Eats opened while the channel name is still being joined
+	ASK_TRY = 20,               -- (2.8.3) ... tried this long after WarDash Eats opened while the channel name is still being joined
 	ASK_ANSWER_GAP = 15,        -- (2.8.3) a Mage answers asks with her beacon at most once in this many seconds
 }
 Eats.EATS, Mod.EATS = EATS, EATS

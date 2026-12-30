@@ -570,7 +570,7 @@ function DR.SetOpen(on, waitCrew)
 		if DR.CrewStops() and not waitCrew then return false, "crew", DR.CrewRefusalButtons() end
 	end
 	local ch = DR.char()
-	if ch.price < (W.MIN_PRICE or 5000) then ch.price = W.MIN_PRICE or 5000 end
+	if ch.price < W.LOWEST_FARE then ch.price = W.LOWEST_FARE end
 	local was = ch.drive == true
 	ch.drive, DR.openedBy = on, nil
 	if on then ch.shut = nil elseif was and ch.captain == "" and W.InGroup() then ch.shut = true end
@@ -889,7 +889,7 @@ end
 -- never mutating DR.char().price and keeping any lower base price untouched.
 function DR.EffectivePrice(base)
 	local p = tonumber(base) or tonumber(DR.char().price) or W.MIN_PRICE or 5000
-	if p < (W.MIN_PRICE or 5000) then p = W.MIN_PRICE or 5000 end
+	if p < W.LOWEST_FARE then p = W.LOWEST_FARE end
 	p = math.floor(p)
 	if DR.WuberHourActive() then
 		local cap = W.WUBER_HOUR_PRICE or 6700
@@ -992,7 +992,7 @@ function DR.SetPrice(copper)
 	copper = tonumber(copper)
 	if not copper or copper ~= copper then return DR.char().price, false end
 	copper = math.floor(copper + 0.5)
-	local min = W.MIN_PRICE or 5000
+	local min = W.LOWEST_FARE
 	local clamped = copper < min
 	if clamped then copper = min end
 	copper = math.min(99999999, copper)

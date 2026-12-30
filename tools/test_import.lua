@@ -4,7 +4,7 @@ W.OnLogin = function(f) login = f end
 W.L = setmetatable({}, { __index = function(_, k) return k end })
 StaticPopupDialogs = {}
 StaticPopup_Show = function(name) popped = name end
-assert(loadfile("Core/Import.lua"))("Wyft", W)
+assert(loadfile("Core/Import.lua"))("WarDash", W)
 
 local function fresh() return { milestones = {}, totals = { rides = 0 }, rides = {}, flights = {}, favs = {}, drive = { stats = { rides = 0 } } } end
 local bad = 0

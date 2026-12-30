@@ -48,7 +48,7 @@ local U = {
 	DAY = 86400,   -- the line comes at most once in this long, on all of the account's characters
 	RETRY = 15,    -- while in combat, on a ride or summoning: look again this often
 	AHEAD = 1,     -- a version is believed up to this many above ours in its first number
-	URL = "curseforge.com/wow/addons/wyft",
+	URL = "curseforge.com/wow/addons/wardash",
 }
 Mod.U = U
 W.UPDATE_URL = U.URL
@@ -171,6 +171,7 @@ end
 function W.NewerVersion() return (saved()) end
 
 local function noticeOn()
+	if true then return false end -- WarDash: the versions heard on the network are Wuber's and Wyft's, never ours
 	local d = W.db
 	return type(d) == "table" and d.updateNotes ~= false
 end
@@ -188,7 +189,7 @@ local function busy()
 end
 
 local shown, waiting = false, false
-local told -- the last line, { ver, at }: WyftDB.newer.told, read at login and saved again with every newer version
+local told -- the last line, { ver, at }: WarDashDB.newer.told, read at login and saved again with every newer version
 local schedule
 
 -- version n was told less than a day ago, here or on another character (a newer one than was told may come)
@@ -208,7 +209,7 @@ local function tryNotice()
 		schedule(U.RETRY)
 		return false
 	end
-	W.Print(W.Lf("Wyft %s is out. Get it on CurseForge.", v))
+	W.Print(W.Lf("WarDash %s is out. Get it on CurseForge.", v))
 	told = { ver = v, at = wall() }
 	W.db.newer.told = told
 	shown = true
@@ -340,7 +341,7 @@ function Mod.Why()
 	local my, at, t = mine(), W.Num(s.at), wall()
 	if not (v and my and news(n, my)) or not at or (t > 0 and t - at > U.FORGET) then return nil end
 	if shown then return W.Lf("Update notice: already shown this session (Wuber %s is out).", v) end
-	if not noticeOn() then return W.L["Update notice: off (type /wyft updates on)."] end
+	if not noticeOn() then return W.L["Update notice: off (type /wardash updates on)."] end
 	if toldToday(n) then return W.Lf("Update notice: already shown today (Wuber %s is out).", v) end
 	local why = busy()
 	if why == "combat" then return W.L["Update notice: not in combat."] end
@@ -355,6 +356,6 @@ function Mod.count() return count end
 function Mod.shown() return shown end
 Mod.tryNotice = tryNotice
 
--- Wyft sends the protocol version it is compatible with, so upstream releases are not news to its users.
+-- WarDash sends the protocol version it is compatible with, so upstream releases are not news to its users.
 function W.HeardVersion() end
 function W.NewerVersion() return nil end

@@ -1061,7 +1061,8 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	d.key, d.name, d.addr = key, name, addr
 	readPlace(d, f)
 	d.price = netInt(f[5], 0, NETK.MAX_PRICE, 0)
-	if d.price < W.MIN_PRICE then
+	d.own = via == "OWN" or nil -- (WarDash: heard on our own network, where a fare may be lower)
+	if d.price < (d.own and W.LOWEST_FARE or W.MIN_PRICE) then
 		-- below the network's lowest fare: not shown to riders at all
 		fb.rejected[key] = now()
 		fb.saidWrong[key] = fb.rejected[key]
@@ -1080,7 +1081,7 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	d.team = netInt(f[8], 1, 3, 1)
 	d.seats = netInt(f[9], 0, 40, nil) -- (empty or garbled: unknown, never 0 = "Group full"; only her own 0 is full)
 	d.faction = (faction == "H" or faction == "A") and faction or nil
-	if W.HeardVersion then W.Safe("version", W.HeardVersion, key, f[11]) end -- round 11: "a newer Wyft is out" (Net.Update)
+	if W.HeardVersion then W.Safe("version", W.HeardVersion, key, f[11]) end -- round 11: "a newer WarDash is out" (Net.Update)
 	d.badge = W.ValidBadge(f[12])
 	d.creator = W.IsCreator(key)
 	d.proto = proto
@@ -1088,7 +1089,7 @@ function heardBeacon(addr, name, key, f, proto, via, viaComm)
 	local realm = W.CleanRealm(f[15])
 	d.realm = realm ~= "" and realm or nil -- the driver's internal realm (shown only)
 	d.via = (via == "CHANNEL" or via == nil) and "CHANNEL" or via
-	d.viaComm = (d.via == "CHANNEL" and viaComm) and true or nil -- last heard over the Wyft community
+	d.viaComm = (d.via == "CHANNEL" and viaComm) and true or nil -- last heard over the WarDash community
 	if Mod.scaleHeard then Mod.scaleHeard(d, f, d.via) end -- (2.6.5 Net.ChannelScale: field 27, the row's channel life)
 	if d.via == "WHISPER" then
 		d.whisperAt = d.heard
@@ -1390,7 +1391,7 @@ end
 W.DriverImpl = impl
 
 -- The built-in driver engine (Drive_Net.lua) attaches here, with the same table shape as a
--- provider: { name, beacon, onRequest, onCancel, onRating }. nil detaches it. W.Provider()
+-- provider: { name, beacon, onRequest, onCancel }. nil detaches it. W.Provider()
 -- still names only an external provider. Fires "ENGINE". Returns true, or false.
 function W.SetEngine(t)
 	if t ~= nil and type(t) ~= "table" then return false end
@@ -1482,7 +1483,7 @@ local function normaliseBeacon(b, out)
 	out.mapID = (mapID and mapID > 0) and mapID or nil
 	out.x = x and clamp(x, 0, 1) or nil
 	out.y = y and clamp(y, 0, 1) or nil
-	out.price = clamp(localInt(pick(b, "price", 5)) or 0, W.MIN_PRICE, NETK.MAX_PRICE)
+	out.price = clamp(localInt(pick(b, "price", 5)) or W.MIN_PRICE, W.LOWEST_FARE, NETK.MAX_PRICE)
 	out.service = service
 	out.state = STATES[state or ""] and state or "open"
 	out.team = clamp(localInt(pick(b, "team", 8)) or 1, 1, 3)
@@ -1526,9 +1527,15 @@ local tickBOn, tickB = false, nil
 local function beaconFor(key)
 	local b = tickBOn and tickB or W.DriverBeacon()
 	if b and b.only and not (key and b.only[key]) then return nil end
-	return b
+	return Mod.shared(b)
 end
 W.BeaconFor = beaconFor
+-- (WarDash) What the network shared with Wuber and Wyft may hear of beacon b: nothing while its fare is under that network's lowest.
+-- Every D sent there comes from here.
+function Mod.shared(b)
+	if b and b.price < W.MIN_PRICE then return nil end
+	return b
+end
 
 local beacon = { online = false, sig = nil, at = -1000, nextAt = 0, pending = false }
 local beaconedPrices = {} -- price -> when last beaconed (channel/community: 150 s)
@@ -2148,7 +2155,7 @@ local function drainOwed(base)
 			list[#list + 1] = r
 			if not built then
 				built = true
-				b0 = W.DriverBeacon()
+				b0 = Mod.shared(W.DriverBeacon())
 				sig0 = b0 and signature(b0) or nil
 			end
 			local sig = (b0 and not (b0.only and not b0.only[key])) and sig0 or "X" -- (as beaconFor(key) and its signature)
@@ -2369,7 +2376,7 @@ local function runTickBeacon(raw)
 end
 
 local function tickBeacon()
-	local raw = driverBeacon(tickNorm)
+	local raw = Mod.shared(driverBeacon(tickNorm))
 	tickBOn, tickB = true, raw
 	local ok, res = pcall(runTickBeacon, raw)
 	tickBOn, tickB = false, nil
@@ -2513,4 +2520,6 @@ function W.GlowOf(key)
 	return d.glowTier or W.GlowTier(bars), bars
 end
 
+Mod.signature = signature
+function Mod.noteShown(price) beaconedPrices[price] = now() end -- (Net.Own: riders were shown this price)
 Mod.beaconArgs = beaconArgs -- (2.6.5, Net.ChannelSlots: a public D when her cold answers are spent)

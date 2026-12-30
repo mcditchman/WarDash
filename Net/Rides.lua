@@ -2,7 +2,7 @@
 -- Purpose: Rider side of a ride: W.RequestRide/CancelRide/Rate/EndRide, stage tracking,
 --   arrival, auto-accept of invites and summons, the fare and trade-window payment,
 --   restoring a ride after /reload.
--- API: W.RideActive, W.AlreadyAt, W.RequestRide, W.CancelRide, W.EndRide, W.Rate, W.ClearRide,
+-- API: W.RideActive, W.AlreadyAt, W.RequestRide, W.CancelRide, W.EndRide, W.ClearRide,
 --   W.RequestWhisper, W.RequestMacro, W.CancelWhisper, W.CancelMacro, W.CheckArrival,
 --   CX.autoEnd, CX.driverHeard, W.CheckRide, W.GroupKeys, W.AutoLeave, W.tradeOpen, W.FareSteps, W.PayFare,
 --   W.RideTrader, W.TradePartnerOK, W.OutsideRideGroup, W.SummonerMapOK, W.FareLeft, W.THANK_GAP, W.THANK_PER_HOUR, W.BALLER_TIP_WINDOW,
@@ -67,7 +67,7 @@ function W.RideActive()
 end
 
 local SAVED = { "id", "driver", "addr", "driverKey", "service", "dest", "price", "state", "stage",
-	"eta", "rated", "stars", "paid", "from", "reason", "summonAccepted", "inviter",
+	"eta", "paid", "from", "reason", "summonAccepted", "inviter",
 	"destWire", "destOk", "saved", "savedHow", "fromZone", "position", "tier", "rides",
 	"origGroup", "mates", "mateGap", "wasGrouped", "waitingOut", "autoAccepted", "payClicked", "noAddon",
 	"startedAt", "arrivedAt", "arrivedZone", "driverMap", "driverX", "driverY", "wasFar", "unpaid", "removed", "endedBy", "flightCost", "flightExact", "paidSoFar",
@@ -109,7 +109,7 @@ end
 local function saveTrip(r)
 	if r.trip or r.crewRide then return end -- (2.7.0) a crew ride is no trip: it counts for nothing
 	r.trip = { id = r.id, at = clock(), driver = r.driver, driverKey = r.driverKey, service = r.service,
-		dest = r.dest, price = r.price, stars = r.stars, saved = r.saved,
+		dest = r.dest, price = r.price, saved = r.saved,
 		savedValue = r.saved and W.TimeValue(r.saved) or nil, fromZone = r.fromZone,
 		flightCost = r.flightCost, flightExact = r.flightExact, unpaid = r.unpaid or nil, -- (ended by the rider or by itself, never paid through Wuber)
 		gift = r.gifted or nil, -- (2.7.0) the driver gifted it: no fare
@@ -771,31 +771,6 @@ function Mod.heardBaller(addr, name, key, fields)
 	return true
 end
 
--- Rates the ride 1-5 stars (once, after arrival): whispers T and keeps the stars with the
--- saved trip. Returns whether it was sent.
-function W.Rate(stars)
-	local r = W.ride
-	stars = localInt(stars)
-	if not r or r.rated or not stars or r.unpaid or r.crewRide then return false end -- unpaid or crew: nothing to rate
-	local rank = RANK[r.state]
-	if not rank or rank < RANK.arrived then return false end
-	-- a rating is for a ride that is paid (or over and not unpaid): not before paying
-	if not r.paid and r.state ~= "done" then return false end
-	stars = clamp(stars, 1, 5)
-	r.rated, r.stars = true, stars
-	local trip = r.trip
-	if not trip and r.id then -- after a /reload the trip is only in the saved history: find it by id
-		local list = W.db and W.db.rides
-		for i = list and #list or 0, 1, -1 do
-			if list[i].id == r.id then trip = list[i] break end
-		end
-	end
-	if trip then trip.stars = stars end
-	W.SendTo(r.addr, "T", r.id, stars)
-	fireRide(r)
-	return true
-end
-
 -- (2.8.2) A finished BALLER ride whose tip window is still open when the rider forgets it (Done, or another screen):
 -- the +5g tip may still come in a second trade with the driver or the crew until the window ends (payRide below).
 local tipRide
@@ -839,7 +814,7 @@ end
 function W.CancelWhisper()
 	local r = W.ride
 	if not r or not r.driver then return nil end
-	return "Sorry, I have to cancel - thanks anyway", W.MacroName(r.driver)
+	return W.Messages.Own("cancel", { driver = (W.Short(r.driver)) }) or "Sorry, I have to cancel - thanks anyway", W.MacroName(r.driver)
 end
 
 -- The Cancel whisper's whole macro, or nil.
@@ -965,11 +940,13 @@ local function heardAccept(addr, key, f)
 	-- the driver's own) may only lower what is due: a raincheck taken, a ride without a fare and the WUBER HOUR lock stay
 	local again = r.acceptedAt ~= nil
 	local due, had, hour = localInt(r.price), again and r.voucherTaken == true, again and r.wuberHour == true
+	-- (WarDash: a fare under the shared network's lowest stays what the rider agreed to)
+	local low = (localInt(r.price) or W.MIN_PRICE) < W.MIN_PRICE and W.LOWEST_FARE or W.Mod("Net.Own").lowest(key)
 	if r.gifted or r.crewRide then r.price = 0 -- (2.7.0) a gifted or crew ride stays without a fare
 	elseif r.voucher then
 		-- 2.3.0: we named a raincheck; field 4 "1" = the book took it: the fare less its cover is due
 		r.fare = r.fare or localInt(r.price) or W.MIN_PRICE
-		local fare = price and clamp(price, W.MIN_PRICE, math.max(W.MIN_PRICE, r.fare)) or r.fare
+		local fare = price and clamp(price, low, math.max(low, r.fare)) or r.fare
 		r.fare = fare
 		r.voucherTaken = f[4] == "1" or had or nil
 		r.voucherRefused = not r.voucherTaken or nil
@@ -977,7 +954,7 @@ local function heardAccept(addr, key, f)
 		r.price = r.voucherTaken and math.max(0, fare - (r.voucherCover or 0)) or fare
 		W.Fire("RAINCHECK", r.voucherTaken and "taken" or "refused", r.voucher)
 	elseif price == 0 then r.price = 0 -- a ride the driver covers (a coupon): nothing to pay
-	elseif price then r.price = clamp(price, W.MIN_PRICE, math.max(W.MIN_PRICE, localInt(r.price) or W.MIN_PRICE)) end
+	elseif price then r.price = clamp(price, low, math.max(low, localInt(r.price) or W.MIN_PRICE)) end
 	if again and due and (localInt(r.price) or 0) > due then r.price = due end
 	-- 2.9.1: A field 5 "1" = locked to WUBER HOUR at accept time (never read live clock or W.drivers during trade/pay)
 	r.wuberHour = (not r.crewRide and (f[5] == "1" or hour)) or nil
@@ -1070,7 +1047,7 @@ local function watchOffer(r, stage)
 	W.After(NETK.OFFER_WAIT, function()
 		if W.ride ~= r or r.offerWatch ~= watch or r.summonUp or r.summonAccepted or r.stage ~= stage or r.state ~= "summoning" then return end
 		r.toldNoSummon = stage
-		W.SendTo(r.addr, "V", "nosummon", r.id) -- (a V word, not a new kind: an older Wyft drops it)
+		W.SendTo(r.addr, "V", "nosummon", r.id) -- (a V word, not a new kind: an older WarDash drops it)
 		fireRide(r)
 	end)
 end
@@ -1691,7 +1668,7 @@ function W.ValidateThankText(text)
 		return false, W.L["That message is too long (at most 255 bytes)."]
 	end
 	if isThankRequest(cleaned) then
-		return false, W.L["A driver's Wyft would read this as a new request. Try other words."]
+		return false, W.L["A driver's WarDash would read this as a new request. Try other words."]
 	end
 	return true, cleaned
 end
@@ -2349,7 +2326,7 @@ local function restoreRide()
 	end
 	local since = clock() - (num(s.paidAt) or -1e9) -- (2.3.0: a paid ride that failed may ask for a raincheck for 30 min)
 	local keep = state ~= nil and rideId(s.id) and str(s.driverKey) and ((ENDED[state] and state ~= "done" and s.paid and since >= 0 and since < 1800)
-		or (age >= 0 and age < (state == "requesting" and NETK.ASK_MAX_AGE or NETK.RESTORE_MAX_AGE) and ((RANK[state] ~= nil and state ~= "done") or (state == "done" and not s.rated and not s.unpaid))))
+		or (age >= 0 and age < (state == "requesting" and NETK.ASK_MAX_AGE or NETK.RESTORE_MAX_AGE) and RANK[state] ~= nil and state ~= "done"))
 	if not keep then
 		W.db.ride = nil
 		return

@@ -93,7 +93,7 @@ local BUYER_KEYS = { "No answer from this Mage", "Orders aren't getting through 
 	"Add a stack", "Take a stack off", "Order", "Back", "Cancel", "After combat", "You already have an order",
 	"Wait %d s before ordering again", "Too many orders. Try again in a few minutes.",
 	"The game didn't say which zone you're in", "That Mage isn't delivering any more", "Details",
-	"Deliver as a Mage", "Wyft Eats is on.", "Mages deliver conjured water and food to you.",
+	"Deliver as a Mage", "WarDash Eats is on.", "Mages deliver conjured water and food to you.",
 	"Water", "Food", "%s \194\183 level %d+", "Best for your level", "Ready now", "Made to order",
 	"This Mage hasn't said what they can make.", "This Mage's best", "Stronger", "Weaker",
 	"Check the trade: %s needs level %d.", "You ordered %s.", "Don't pay this trade: pay %s.", "Your Mage went offline. The order ended.",
@@ -653,8 +653,8 @@ local function heardO(msg, sender)
 		mageName = W.Me(), rows = msg.rows, fee = Eats.BeaconFee and Eats.BeaconFee() or Eats.Fee(), map = msg.map, level = msg.level,
 		buyerResting = restBool(msg.rest), state = "waiting", at = clock() }
 	W.After(EATS.ANSWER_WAIT, function() Eats.Safe("offer-answer", timeoutAnswer, msg.id) end)
-	W.Print(W.Lf("%s ordered food or water. Open Wyft to answer.", W.ShowName(tostring(sender.name), "rider", "as")))
-	toast(W.Lf("%s ordered. Open Wyft to answer.", W.ShowName(tostring(sender.name), "rider", "as")), "advert", true) -- (a buyer is waiting: never held back)
+	W.Print(W.Lf("%s ordered food or water. Open WarDash to answer.", W.ShowName(tostring(sender.name), "rider", "as")))
+	toast(W.Lf("%s ordered. Open WarDash to answer.", W.ShowName(tostring(sender.name), "rider", "as")), "advert", true) -- (a buyer is waiting: never held back)
 	if W.Sound then W.Sound("found") end
 	W.Fire("EATS", "offer", msg.id)
 	W.Fire("EATS", "order")

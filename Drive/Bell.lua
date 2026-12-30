@@ -381,7 +381,7 @@ W.Listen("DRIVE_STATE", function(c, was)
 			rungWuber[c] = true
 			local netDriver = DR.NetDriver and call(DR.NetDriver)
 			if netDriver == nil then netDriver = call(DR.IsLeader) ~= false end
-			if netDriver then DR.Ring(me() .. ": Wyft ride request from " .. tostring(c.name)) end
+			if netDriver then DR.Ring(me() .. ": WarDash ride request from " .. tostring(c.name)) end
 		end
 	end)
 end)
@@ -875,7 +875,7 @@ local function buildBanner()
 	f.hint = label(f, "caption", "regular", "GameFontDisableSmall")
 	f.hint:SetTextColor(0.5, 0.5, 0.5) -- the grey the game's small disabled font gave it
 	f.hint:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 8)
-	f.hint:SetText(W.L["Wyft - click to dismiss"])
+	f.hint:SetText(W.L["WarDash - click to dismiss"])
 	f:SetScript("OnClick", function() W.Safe("alert character", DR.BellDismiss) end)
 	if W.Theme and W.Theme.Tip then W.Theme.Tip(f, W.L["Alert"], W.L["Click to hide this banner. The alert count stays until you click it."]) end
 	f:Hide()

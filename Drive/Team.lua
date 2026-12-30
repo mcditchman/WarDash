@@ -594,7 +594,7 @@ end
 -- (AUD-76) the last window heard running raid summons (HI "R"): a raider's own window forgets its
 -- mirrored queue when that runner's CFG says raid summons stopped (a pause keeps the queue)
 local raidRunner = nil
-local askPlain -- (2.9.5, below the offers) one offer to an "Add anyway" member whose Wyft speaks up after all
+local askPlain -- (2.9.5, below the offers) one offer to an "Add anyway" member whose WarDash speaks up after all
 
 -- (2.9.15) Whose crew a window says it is in: [key] = that captain's key, false (nobody's); nil: an older Wuber, or not heard yet.
 DR.follows = DR.follows or {}
@@ -693,7 +693,7 @@ local function heardHello(key, name, p)
 	local mine = tostring(W.VERSION or ""):gsub("%-%a[%w%.]*$", "")
 	if not known and p[3] and theirs ~= mine and not DR.versionHint then
 		DR.versionHint = true
-		W.Print(W.Lf("%s runs Wyft %s, this window %s - update the older one.", W.ShowName(name, "driver", "full"), theirs, W.VERSION))
+		W.Print(W.Lf("%s runs WarDash %s, this window %s - update the older one.", W.ShowName(name, "driver", "full"), theirs, W.VERSION))
 	end
 	if wantsSync then
 		if DR.SyncAnswerer() then
@@ -1120,7 +1120,7 @@ function DR.RestoreOwnConfig()
 	if type(own) ~= "table" then return false end
 	local opts = DR.opts()
 	local price = tonumber(own.price)
-	if price and price == price then ch.price = math.max(W.MIN_PRICE or 5000, math.min(99999999, math.floor(price))) end
+	if price and price == price then ch.price = math.max(W.LOWEST_FARE, math.min(99999999, math.floor(price))) end
 	ch.dest = type(own.dest) == "string" and W.Clean(own.dest, 32) or ""
 	-- (a value that was not set comes back as not set: the setting's default)
 	local mg = tonumber(own.maxGroup)

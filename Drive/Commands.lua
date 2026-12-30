@@ -123,7 +123,7 @@ function C.help()
 	table.sort(names)
 	say(W.Lf("Switches, each with %s or %s: %s.", "on", "off", table.concat(names, ", ")))
 	-- (command words only; 2.8.2)
-	say(kl({ "busywhisper everyone/wyft/nobody", "mailwhisper everyone/wyft/nobody" }))
+	say(kl({ "busywhisper everyone/wardash/nobody", "mailwhisper everyone/wardash/nobody" }))
 end
 
 local function open(on)
@@ -184,13 +184,11 @@ end
 function C.price(arg)
 	local copper = W.ParseMoney(arg)
 	if not copper then
-		say(W.Lf("Your price is %s. Change it like this: %s", W.Money(price()), Y .. "/wyft drive price 1g" .. R))
+		say(W.Lf("Your price is %s. Change it like this: %s", W.Money(price()), Y .. "/wardash drive price 1g" .. R))
 		return
 	end
-	if copper < W.MIN_PRICE then
-		say(W.Lf("Wyft's lowest fare is %s, so that's your price.", W.Money(W.MIN_PRICE)))
-		copper = W.MIN_PRICE
-	end
+	copper = math.max(W.LOWEST_FARE, copper)
+	if copper < W.MIN_PRICE then say(W.Lf("Under %s only players with WarDash see you.", W.Money(W.MIN_PRICE))) end
 	if type(DR.SetPrice) == "function" then call("SetPrice", copper) else W.Char().price = copper end
 	say(W.Lf("Price: %s (riders already in the group keep the price they were told).", W.Money(price())))
 end
@@ -304,8 +302,8 @@ end
 function C.bind(arg)
 	if arg == "" then
 		local key = W.db and W.db.drive and W.db.drive.button and W.db.drive.button.key
-		say(key and W.Lf("The big button is on %s. %s removes it.", key, Y .. "/wyft drive bind none" .. R)
-			or W.Lf("No key is set. Example: %s", Y .. "/wyft drive bind F5" .. R))
+		say(key and W.Lf("The big button is on %s. %s removes it.", key, Y .. "/wardash drive bind none" .. R)
+			or W.Lf("No key is set. Example: %s", Y .. "/wardash drive bind F5" .. R))
 		return
 	end
 	if arg:lower() == "none" then
@@ -323,7 +321,7 @@ end
 
 function C.add(arg)
 	if arg == "" then
-		say(W.Lf("%s puts a player on the list and invites them.", Y .. "/wyft drive add <name>" .. R))
+		say(W.Lf("%s puts a player on the list and invites them.", Y .. "/wardash drive add <name>" .. R))
 		return
 	end
 	if not call("IsOpen") then
@@ -362,7 +360,7 @@ end
 
 function C.block(arg)
 	if arg == "" then
-		say(Y .. "/wyft drive block <name> - <reason>" .. R)
+		say(Y .. "/wardash drive block <name> - <reason>" .. R)
 		return
 	end
 	-- "Dan Miller - never paid": the reason after a dash
@@ -375,7 +373,7 @@ end
 
 function C.unblock(arg)
 	if arg == "" then
-		say(Y .. "/wyft drive unblock <name>" .. R)
+		say(Y .. "/wardash drive unblock <name>" .. R)
 		return
 	end
 	if W.Key(arg) == nil then return end
@@ -394,7 +392,7 @@ C.blacklist = C.blocked
 function C.mode(arg)
 	arg = arg:lower()
 	if arg == "direct" then
-		say(W.L["Wyft can't whisper by itself on this game: whispers go by the button (macro) or the chat box."])
+		say(W.L["WarDash can't whisper by itself on this game: whispers go by the button (macro) or the chat box."])
 		return
 	end
 	if arg ~= "auto" and arg ~= "macro" and arg ~= "box" and arg ~= "off" then
@@ -418,7 +416,7 @@ local function whisperWho(key, text, arg)
 		return
 	end
 	local cur = call("WhisperChoice", key) or "all"
-	say(W.Lf("%s: %s.", text, cur == "wuber" and W.L["Wyft users only"] or cur == "none" and W.L["Nobody"] or W.L["Everyone"]))
+	say(W.Lf("%s: %s.", text, cur == "wuber" and W.L["WarDash users only"] or cur == "none" and W.L["Nobody"] or W.L["Everyone"]))
 end
 function C.busywhisper(arg) whisperWho("busyWhisper", W.L["Whisper to riders already in a group"], arg) end
 function C.mailwhisper(arg) whisperWho("mailWhisper", W.L["Whisper about paying by mail"], arg) end
@@ -447,7 +445,7 @@ function C.msg(arg)
 	local kind, text = arg:match("^(%S+)%s*(.*)$")
 	kind = kind and kind:lower()
 	if not kind or not (DR.TEMPLATES and DR.TEMPLATES[kind]) then
-		say(W.Lf("%s - the kinds: %s", Y .. "/wyft drive msg <kind> <text>" .. R, table.concat(DR.TEMPLATE_ORDER or {}, ", ")))
+		say(W.Lf("%s - the kinds: %s", Y .. "/wardash drive msg <kind> <text>" .. R, table.concat(DR.TEMPLATE_ORDER or {}, ", ")))
 		return
 	end
 	text = trim(text)
@@ -516,7 +514,7 @@ function C.bell(arg)
 	local low = arg:lower()
 	if low == "" then
 		local b = W.db and W.db.drive and W.db.drive.bell
-		if b and b.name ~= "" then say(W.Lf("Your alert character is %s.", b.name)) else say(W.Lf("No alert character. %s", Y .. "/wyft drive bell <name>" .. R)) end
+		if b and b.name ~= "" then say(W.Lf("Your alert character is %s.", b.name)) else say(W.Lf("No alert character. %s", Y .. "/wardash drive bell <name>" .. R)) end
 	elseif low == "off" or low == "none" then
 		call("BellSet", "")
 		say(W.L["No alert character."])
@@ -604,7 +602,7 @@ function C.summoners(arg)
 	local names = {}
 	for _, k in ipairs(now) do
 		names[#names + 1] = (DR.ShortShown and DR.ShortShown(k)) or k
-		if DR.KeyHasApp and not DR.KeyHasApp(k) then names[#names] = W.Lf("%s (no Wyft: your button asks them in chat)", names[#names]) end
+		if DR.KeyHasApp and not DR.KeyHasApp(k) then names[#names] = W.Lf("%s (no WarDash: your button asks them in chat)", names[#names]) end
 	end
 	say(#names > 0 and W.Lf("Summoners, in order: %s.", table.concat(names, ", "))
 		or (W.IsWarlock() and W.L["You summon (no summoners chosen)."] or W.L["No summoner chosen: pick a Warlock friend in the crew wizard."]))
@@ -664,7 +662,7 @@ function C.show()
 end
 function C.hide()
 	if DR.Button and DR.Button.SetShown then DR.Button.SetShown(false) end
-	say(W.Lf("The big button is hidden. %s brings it back.", Y .. "/wyft drive show" .. R))
+	say(W.Lf("The big button is hidden. %s brings it back.", Y .. "/wardash drive show" .. R))
 end
 function C.lock()
 	if DR.Button and DR.Button.SetLocked then DR.Button.SetLocked(true) end
@@ -683,7 +681,7 @@ function C.scale(arg)
 	local low = arg:lower()
 	if low == "auto" or low == "fit" then
 		DR.SetScale(nil)
-		say(W.Lf("The big button fits the window: %s%% here.", math.floor(DR.Scale() * 100 + 0.5)))
+		say(W.Lf("The big button is at its normal size: %s%%.", math.floor(DR.Scale() * 100 + 0.5)))
 		return
 	end
 	local n = tonumber(arg)
@@ -733,7 +731,7 @@ local function run(line)
 			end
 			if toggle.shared and DR.SendConfig then call("SendConfig") end
 		elseif v ~= "" then
-			say(W.Lf("%s, or %s", Y .. "/wyft drive " .. cmd .. " on" .. R, Y .. "off" .. R))
+			say(W.Lf("%s, or %s", Y .. "/wardash drive " .. cmd .. " on" .. R, Y .. "off" .. R))
 			return
 		end
 		local cur
@@ -753,10 +751,10 @@ local function run(line)
 		call("Changed")
 		return
 	end
-	say(W.Lf("Unknown: %s. %s lists the commands.", cmd, Y .. "/wyft drive help" .. R))
+	say(W.Lf("Unknown: %s. %s lists the commands.", cmd, Y .. "/wardash drive help" .. R))
 end
 
 -- Runs one typed driving command ("price 1g", "pause"...), as after "/wuber drive".
 function DR.Command(line)
-	W.Safe("/wyft drive", run, line)
+	W.Safe("/wardash drive", run, line)
 end

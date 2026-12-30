@@ -1,6 +1,6 @@
 -- Loads every file in the toc against a stub WoW API, then checks that drivers rank by price alone.
 -- usage: lua5.1 tools/test.lua [addonDir] [tocName]
-local dir, toc = arg[1] or ".", arg[2] or "Wyft.toc"
+local dir, toc = arg[1] or ".", arg[2] or "WarDash.toc"
 local stub
 stub = setmetatable({}, {
 	__index = function() return stub end, __call = function() return stub end, __newindex = function() end,
@@ -30,7 +30,7 @@ for line in io.lines(dir .. "/" .. toc) do
 	if file then
 		local chunk, err = loadfile(dir .. "/" .. file:gsub("\\", "/"))
 		local ok = chunk ~= nil
-		if chunk then ok, err = pcall(chunk, "Wyft", W) end
+		if chunk then ok, err = pcall(chunk, "WarDash", W) end
 		if not ok then failed = failed + 1 print("LOAD FAIL " .. file .. ": " .. tostring(err)) end
 	end
 end

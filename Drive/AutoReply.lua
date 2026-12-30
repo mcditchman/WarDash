@@ -233,6 +233,8 @@ function DR.ReplyText(place)
 	place = W.Str(place)
 	if not place or place == "" then return nil end
 	local short = shortPlace(place)
+	local own = W.Messages.Own("reply", { dest = place, price = W.Money(DR.EffectivePrice()), request = "summon " .. short })
+	if own then return own end
 	return saidLf('I\'m in %s and can summon you here. Whisper me "summon %s".', short, place, short)
 end
 

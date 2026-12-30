@@ -44,7 +44,7 @@ local TOASTS = W.LWords(function() return {
 	r4 = W.L["Senior Water Boy. Same job, longer name."], -- drawn by a toast (UI.Toast wraps)
 	r5 = W.L["Assistant to the Regional Baker. Not 'Assistant Regional Baker'."], -- drawn by a toast (UI.Toast wraps)
 	r6 = W.L["Employee of the Month. The plaque is conjured; it vanishes in 15 minutes."], -- drawn by a toast (UI.Toast wraps)
-	tip = W.L["Counted by the Mage's own Wyft."], -- drawn in a tip card (T.Tip wraps)
+	tip = W.L["Counted by the Mage's own WarDash."], -- drawn in a tip card (T.Tip wraps)
 } end)
 
 local counted, countedN = {}, 0 -- order ids counted this session (at most 100)

@@ -52,7 +52,7 @@ DR.TEXT_MAX = 190
 DR.customers = DR.customers or {} -- [key] = customer
 DR.units = DR.units or {}         -- [key] = unit token of everyone else in my group
 DR.peers = DR.peers or {}         -- [key] = crew windows heard in this group (HI)
-DR.apps = DR.apps or {}           -- [key] = { class, role, version, at }: group members running Wyft
+DR.apps = DR.apps or {}           -- [key] = { class, role, version, at }: group members running WarDash
 DR.session = DR.session or { rides = 0, copper = 0 }
 DR.ignored = DR.ignored or {}     -- [key] = true: in the group, taken off the list by hand
 DR.helpers = DR.helpers or {}     -- [key] = true: in the group, marked "Not a rider"
@@ -258,7 +258,7 @@ end
 
 DR.PUBLIC_POPUP = "WUBER_AUTO_PUBLIC"
 -- (the channel names stay in the sentence: a translation names the client's own channels)
-function DR.PublicWarning() return W.L["Wyft reads public chat channels (Trade, LookingForGroup, Services, World, General) and invites players who seem to want your place. It can misread messages, so set your place and stations correctly first, and expect the odd wrong invite. Turn it on?"] end
+function DR.PublicWarning() return W.L["WarDash reads public chat channels (Trade, LookingForGroup, Services, World, General) and invites players who seem to want your place. It can misread messages, so set your place and stations correctly first, and expect the odd wrong invite. Turn it on?"] end
 W.LWords(function() DR.PUBLIC_WARNING = DR.PublicWarning() end) -- a string other files read at use: set again when the language changes
 
 -- (2.3.2, E1) The warning is the game's own popup, which opens at the top of the screen, over the
@@ -417,7 +417,7 @@ function DR.char()
 		c.crew = clean
 	end
 	local price = tonumber(c.price)
-	if not price or price ~= price or price < (W.MIN_PRICE or 5000) then c.price = W.MIN_PRICE or 5000 end
+	if not price or price ~= price then c.price = W.MIN_PRICE elseif price < W.LOWEST_FARE then c.price = W.LOWEST_FARE end
 	if c.mode ~= "sell" and c.mode ~= "raid" then c.mode = "sell" end
 	-- the chosen summoners (full names, cast order) and the stations switched off
 	if type(c.summoners) ~= "table" then c.summoners = {} end

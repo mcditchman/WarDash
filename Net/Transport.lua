@@ -406,7 +406,9 @@ local function transmit(item)
 	end
 	local text, orderKey, order = ORDER.text(item)
 	if private and item.chan == "CHANNEL" then text = W.TEST_WRAP .. text end
-	local out = { pcall(CI.SendAddonMessage, W.PREFIX, text, item.chan, target) }
+	-- (WarDash: a ride's whispers to a player heard on our own network go under our own prefix: Net.Own)
+	local own = item.chan == "WHISPER" and W.modules["Net.Own"] and W.Mod("Net.Own").carries(item.kind, target)
+	local out = { pcall(CI.SendAddonMessage, own and W.OWN_PREFIX or W.PREFIX, text, item.chan, target) }
 	-- Send-result counter (read by the tests and by diagnostics; never alters send behaviour)
 	local results = W.net.results
 	if type(results) ~= "table" then
@@ -769,7 +771,7 @@ end
 
 -- What a queued channel message of a kind is replaced by: a newer one of the same group
 -- (a beacon by a beacon, a Q is not doubled, a bounty by the rider's newer bounty).
-local COALESCE = { Q = "ping", W = "bounty", H = "clickers", E = "eats", U = "baller", VG = "proof" } -- (2.5.0) H: Clickers wanted, never the beacon's key; (2.6.0) E: Wyft Eats courier beacon, never a driver's D; (2.8.2) U: BALLER shades, the newest state wins
+local COALESCE = { Q = "ping", W = "bounty", H = "clickers", E = "eats", U = "baller", VG = "proof" } -- (2.5.0) H: Clickers wanted, never the beacon's key; (2.6.0) E: WarDash Eats courier beacon, never a driver's D; (2.8.2) U: BALLER shades, the newest state wins
 local lastBeaconState -- the state of the last channel beacon handed to the queue (#19)
 
 -- Sends a message to everyone on the channel: W.SendChannel("D", dest, mapID, ...).
@@ -873,7 +875,7 @@ local function tellNotFound(target)
 	local okF, line = pcall(string.format, fmt, target)
 	local onEvent = W.frame and W.frame.GetScript and select(2, pcall(W.frame.GetScript, W.frame, "OnEvent"))
 	if okF and type(onEvent) == "function" then
-		W.net.telling = true -- (no bounce of the game's: /wyft netreport does not count it)
+		W.net.telling = true -- (no bounce of the game's: /wardash netreport does not count it)
 		pcall(onEvent, W.frame, "CHAT_MSG_SYSTEM", line)
 		W.net.telling = nil
 	end

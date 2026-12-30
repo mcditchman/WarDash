@@ -1,14 +1,14 @@
 -- Module: Net.Requests
 -- Purpose: Driver side of a ride: incoming R, accept/decline, stages, queue places, cancels and
---   ratings (W.AcceptRequest, W.SendStage, W.SendQueue...).
+--   (W.AcceptRequest, W.SendStage, W.SendQueue...).
 -- API: W.RestoreFinished, W.RestoreIncoming, W.AcceptRequest, W.DeclineRequest, W.SendStage, W.SendGift,
 --   W.SendQueue
--- Internals: heardCancel, heardRating, heardRequest, tickIncoming, lastR, verByRide (2.3.0:
+-- Internals: heardCancel, heardRequest, tickIncoming, lastR, verByRide (2.3.0:
 --   rideId -> { key, ver } from R field 6, or W.RestoreIncoming's ver after a /reload), acceptArgs,
 --   noteVersion, cleanVer, mayAsk
 -- Uses: Net.Base, Net.Beacons
 -- Later: Net.BusyZones (W.BusyZones.Heard: an R's place, run time)
--- Events: listens (none); fires RATING, REQUESTS
+-- Events: listens (none); fires REQUESTS
 -- Standalone: no
 -- R's fields (read in heardRequest): rideId, dest, price, tier, rides, version, raincheck id, and (offers in the
 --   app) field 8 = the rider's own offer in copper, kept as ride.offer; nothing sends it yet.
@@ -24,15 +24,14 @@ local Mod = W.Module("Net.Requests", { "Net.Base", "Net.Beacons" })
 local BaseMod = W.Mod("Net.Base")
 local BeaconsMod = W.Mod("Net.Beacons")
 local NETK, REASONS, STAGES, STAGE_ALIAS, address = BaseMod.NETK, BaseMod.REASONS, BaseMod.STAGES, BaseMod.STAGE_ALIAS, BaseMod.address
-local clamp, clock, copy, fb, localInt = BaseMod.clamp, BaseMod.clock, BaseMod.copy, BaseMod.fb, BaseMod.localInt
+local clamp, copy, fb, localInt = BaseMod.clamp, BaseMod.copy, BaseMod.fb, BaseMod.localInt
 local netInt, now, rideId = BaseMod.netInt, BaseMod.now, BaseMod.rideId
 local junkReply = BaseMod.junkReply
 local beaconFor, impl = BeaconsMod.beaconFor, BeaconsMod.impl
 local str = W.Str
 
-local finished = {}       -- rideId -> buyer key, for rides that ended (a rating comes later)
+local finished = {}       -- rideId -> buyer key, for rides that ended (each counts once)
 local finishedOrder = {}
-local rated = {}          -- rideId -> true once a rating was taken
 local closedReply = {}    -- buyer key -> when we last said "closed" (no floods)
 
 -- The request with this id (and from this buyer key, if given).
@@ -43,9 +42,7 @@ local function findIncoming(id, key)
 	return nil
 end
 
--- A ride that ended paid or done (never a declined, cancelled
--- or timed-out one): its rating may come later, also after a /reload (W.db.netFinished
--- keeps the last 40 for 30 min).
+-- A ride that ended paid or done (never a declined, cancelled or timed-out one): its rider's next question is answered.
 local function remember(id, key)
 	if not id or finished[id] then return end
 	finished[id] = key or true
@@ -57,26 +54,6 @@ local function remember(id, key)
 	end
 	finishedOrder[#finishedOrder + 1] = id
 	if #finishedOrder > 40 then finished[table.remove(finishedOrder, 1)] = nil end
-	if W.db then
-		local list, at = {}, clock()
-		for _, fid in ipairs(finishedOrder) do
-			local k = finished[fid]
-			list[#list + 1] = { id = fid, key = type(k) == "string" and k or nil, at = at }
-		end
-		W.db.netFinished = list
-	end
-end
-
-function W.RestoreFinished()
-	local list = W.db and W.db.netFinished
-	if type(list) ~= "table" then return end
-	local t = clock()
-	for _, e in ipairs(list) do
-		if type(e) == "table" and rideId(e.id) and tonumber(e.at) and t - e.at < 1800 and not finished[e.id] then
-			finished[e.id] = str(e.key) or true
-			finishedOrder[#finishedOrder + 1] = e.id
-		end
-	end
 end
 
 local function removeIncoming(r, done)
@@ -228,7 +205,8 @@ local function heardRequest(addr, name, key, f, byChat)
 		end
 	end
 	if f[9] == "g" then return end -- (about a ride that is over: no new request)
-	local b = beaconFor(key)
+	local own = W.Mod("Net.Own")
+	local b = beaconFor(key) or own.beaconFor(key)
 	if not b or (not impl() and b.state == "paused") then
 		-- a rider I already invited or have in my group (taken from their chat line before this request came) stays:
 		-- closing or pausing keeps them, so no "closed" that would end their ride on their screen
@@ -237,7 +215,7 @@ local function heardRequest(addr, name, key, f, byChat)
 		return
 	end
 	local price = netInt(f[3], 0, NETK.MAX_PRICE, 0)
-	if price < W.MIN_PRICE or (not impl() and not W.PriceOk(price, b.price)) then
+	if price < own.lowest(key) or (not impl() and not W.PriceOk(price, b.price)) then
 		if junkReply(key) then W.SendTo(addr, "N", id, "price") end
 		return
 	end
@@ -326,7 +304,7 @@ function W.AcceptRequest(id, eta, buyer, price, taken, noCharge, wuberHour)
 	if charged and noCharge and charged == 0 then
 		-- (the request keeps its asked price)
 	elseif charged then
-		charged = clamp(charged, W.MIN_PRICE, NETK.MAX_PRICE)
+		charged = clamp(charged, W.Mod("Net.Own").lowest(W.Key(to)), NETK.MAX_PRICE)
 		if r then r.price = charged end
 	end
 	price = charged or (r and r.price)
@@ -394,7 +372,7 @@ function W.SendStage(id, stage, buyer, payee, crew)
 		if stage == "paid" or stage == "done" then removeIncoming(r, true) end
 		W.Fire("REQUESTS", W.incoming)
 	elseif sent and (stage == "paid" or stage == "done") then
-		remember(id, W.Key(to)) -- the ride is no longer listed: its rating may still come
+		remember(id, W.Key(to)) -- the ride is no longer listed
 	end
 	return sent
 end
@@ -444,32 +422,6 @@ local function heardCancel(key, f)
 	if impl() then providerCall("onCancel", id, r.buyer, f[2] == "t" or nil) end
 end
 
--- T: rideId, stars (only from that ride's buyer, once)
-local function heardRating(addr, name, key, f)
-	local id = rideId(f[1])
-	local stars = W.Int(f[2])
-	if not id or not stars or rated[id] then return end
-	stars = clamp(stars, 1, 5)
-	-- (only a ride that ended paid/done, or one the rider has landed on; never
-	-- from a player the driver blocked)
-	local r = findIncoming(id, key)
-	if r and r.stage ~= "arrived" then r = nil end
-	if not r and finished[id] ~= key then return end
-	local DRv = W.Drive
-	if type(DRv) == "table" and type(DRv.BlockEntry) == "function" then
-		local okB, e = pcall(DRv.BlockEntry, key)
-		if okB and e then return end
-	end
-	rated[id] = true
-	if impl() then
-		providerCall("onRating", id, r and r.buyer or addr, stars)
-		W.Fire("RATING", id, name, stars) -- the driver's screen still celebrates (coin shower)
-		return
-	end
-	W.Fire("RATING", id, name, stars)
-	W.Print(W.Lf("%s rated your ride %s out of 5.", W.ShowName(name, "rider"), stars))
-end
-
 local function tickIncoming()
 	local t, changed = now(), false
 	for i = #W.incoming, 1, -1 do
@@ -494,4 +446,4 @@ end
 
 -- for the Net modules that load after this one (REFACTOR-MAP section 2)
 Mod.verByRide = verByRide
-Mod.heardCancel, Mod.heardRating, Mod.heardRequest, Mod.tickIncoming, Mod.lastR = heardCancel, heardRating, heardRequest, tickIncoming, lastR
+Mod.heardCancel, Mod.heardRequest, Mod.tickIncoming, Mod.lastR = heardCancel, heardRequest, tickIncoming, lastR

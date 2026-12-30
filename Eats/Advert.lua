@@ -26,6 +26,8 @@ local MAX = 200 -- bytes at most (as NETK.ADVERT_MAX)
 
 -- Eats.AdvertText() -> the line with this Mage's fee in Wuber's price format ("50s", "2g 50s")
 function Eats.AdvertText()
+	local own = W.Messages.Own("foodad", { price = W.Money(Eats.Fee()) })
+	if own and #own <= MAX - 14 then return "[Wuber Eats] " .. own end
 	return (Eats.ADVERT_LINE:format(W.Money(Eats.Fee())))
 end
 

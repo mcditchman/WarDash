@@ -178,7 +178,7 @@ function W.RodeWith(key)
 	return math.floor(n)
 end
 
--- Saves a finished trip: { at = time(), driver, driverKey, dest, price, stars, saved
+-- Saves a finished trip: { at = time(), driver, driverKey, dest, price, saved
 -- (seconds of flying saved, or nil), savedValue (copper, at the rate then), fromZone,
 -- service }. Keeps the last 100 trips; the lifetime totals count every one.
 function W.AddTrip(trip)
@@ -386,7 +386,7 @@ W.RANKS = W.LWords(function() return {
 	{ at = 5000, title = "Knows a Shortcut", label = W.L["Knows a Shortcut"] }, -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
 	{ at = 10000, title = "Card Machine's Broken", label = W.L["Card Machine's Broken"] }, -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
 	{ at = 20000, title = "High Mileage", label = W.L["High Mileage"] }, -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
-	{ at = 30000, title = "Epic Wyft Driver", label = W.L["Epic Wyft Driver"] }, -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
+	{ at = 30000, title = "Epic WarDash Driver", label = W.L["Epic WarDash Driver"] }, -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
 	{ at = 40000, title = "The Dispatcher", label = W.L["The Dispatcher"] }, -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
 	{ at = 50000, title = "Lord of the Rift", label = W.L["Lord of the Rift"] }, -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
 	{ at = 75000, title = "Cosmic Cabbie", label = W.L["Cosmic Cabbie"] }, -- the shelf draws it as a row that wraps (Shelf.lua T.ParaFit)
@@ -443,7 +443,6 @@ W.MILESTONES = W.LWords(function() return {
 	M("firstshift", W.L["First Shift"], W.L["Finish a paid summon during a shift."], "summon", function(s) return s.drive and s.drive.hasShift end, "driving"),
 	M("fiveshift", W.L["Five in a Shift"], W.L["Complete 5 paid summons in one shift."], "ms_5", function(s) return s.drive and s.drive.maxShift >= 5 end, "driving"),
 	M("firsttip", W.L["First Tip"], W.L["Receive your first tip from a rider."], "heart", function(s) return s.drive and s.drive.hasTip end, "driving"),
-	M("fivestars", W.L["First Five Stars"], W.L["Earn your first 5-star rider rating."], "trophy", function(s) return s.drive and s.drive.fiveStars end, "driving"),
 	M("tenriders", W.L["Ten Riders"], W.L["Summon 10 different paying riders."], "ms_10", function(s) return s.drive and s.drive.riders >= 10 end, "driving"),
 	M("nightshift", W.L["Night Shift"], W.L["Complete a paid summon between midnight and 5 am server time."], "ms_moon", function(s) return s.drive and s.drive.nightShift end, "driving"),
 	M("farpost", W.L["Far Post"], W.L["Complete a paid summon outside the capital cities."], "ms_pin", function(s) return s.drive and s.drive.farPost end, "driving"),

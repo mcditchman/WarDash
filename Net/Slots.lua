@@ -27,7 +27,7 @@ local SLOTS = {
 	-- the GlobalStrings name(s) of the game's "you can only be in N channels" line
 	LIMIT_GLOBALS = { "ERR_TOO_MANY_CHAT_CHANNELS" },
 	ENGLISH_LINE = "^You can only be in (%d+) channels at a time%.$", -- for a client without the global
-	WANTED = 3,  -- free slots Wyft works best with
+	WANTED = 3,  -- free slots WarDash works best with
 	SETTLE = 90, -- s after login: past the 60 s the channel join waits for the game's own channels
 	FULL_FOR = 10, -- s the chat list has to stay full before the window says so (a join or a leave is on its way)
 }
@@ -97,7 +97,7 @@ local function tip()
 	local free = W.FreeChannelSlots()
 	if not free or free >= SLOTS.WANTED then return end
 	c.slotTipShown = true
-	W.Print(W.Lf("Wyft works best with 3 free chat channel slots. You have %d free: leave a channel you don't use (type /leave and its number) for faster driver updates.", free))
+	W.Print(W.Lf("WarDash works best with 3 free chat channel slots. You have %d free: leave a channel you don't use (type /leave and its number) for faster driver updates.", free))
 end
 
 W.OnLogin(function() W.After(SLOTS.SETTLE, tip) end)
@@ -107,7 +107,7 @@ W.OnLogin(function() W.After(SLOTS.SETTLE, tip) end)
 ---------------------------------------------------------------------------
 
 local quietFrom              -- the login or /reload the quiet time counts from
-local offSince, fullSince    -- since when Wyft wants its channel and is not on it; since when the list is full as well
+local offSince, fullSince    -- since when WarDash wants its channel and is not on it; since when the list is full as well
 local noteShown = false      -- the line is up: a fight that starts now does not take it away and bring it back
 
 W.On("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
@@ -118,7 +118,7 @@ end)
 local function onChannel(CS)
 	if W.OnNetwork() then return true end
 	if CS.tester and CS.tester() then return false end -- (riders look for an open driver on that one name)
-	local isOurs = netMod("Net.Base").isOurChannel or ours -- (a channel of the player's own that only starts with "Wyft" is none)
+	local isOurs = netMod("Net.Base").isOurChannel or ours -- (a channel of the player's own that only starts with "WarDash" is none)
 	local res = { pcall(GetChannelList) }
 	for i = 2, table.maxn(res), 3 do
 		local name = res[1] and res[i + 1]
@@ -156,7 +156,7 @@ local function trouble()
 end
 
 local function refusedLine()
-	return W.L["The game won't let you into Wyft's channels. Log out to the character screen and back in."]
+	return W.L["The game won't let you into WarDash's channels. Log out to the character screen and back in."]
 end
 
 -- "refused" once in chat for a login: looked at a little after a refusal, and again while it may still become one.
@@ -183,8 +183,8 @@ function W.ChannelNote()
 	local why = trouble()
 	if why and not noteShown and W.InCombat() then return nil end
 	noteShown = why ~= nil
-	if why == "full" then return W.L["Too many chat channels for Wyft. Leave one: type /leave and its number."], why end
+	if why == "full" then return W.L["Too many chat channels for WarDash. Leave one: type /leave and its number."], why end
 	if why == "refused" then return refusedLine(), why end
-	if why == "kept" then return W.L["Wyft isn't on its channel. It keeps trying; whispers still work."], why end
+	if why == "kept" then return W.L["WarDash isn't on its channel. It keeps trying; whispers still work."], why end
 	return nil
 end

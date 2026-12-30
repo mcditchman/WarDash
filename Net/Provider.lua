@@ -47,8 +47,7 @@ WuberAPI.Driving = guarded("Driving", function()
 end)
 
 -- Sets the driver addon (nil removes it). provider = { name, beacon() -> beacon table with
--- named keys or nil, onRequest(ride), onCancel(rideId, buyer), onRating(rideId, buyer,
--- stars) }. ride = { id, buyer (the address to whisper/invite), name, buyerKey, dest,
+-- named keys or nil, onRequest(ride), onCancel(rideId, buyer) }. ride = { id, buyer (the address to whisper/invite), name, buyerKey, dest,
 -- price, at }. While set, Wuber's own driver mode stays off. Fires "PROVIDER".
 -- Returns true, or false for something that is not a table.
 WuberAPI.SetDriver = guarded("SetDriver", function(provider)

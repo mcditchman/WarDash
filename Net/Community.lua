@@ -54,7 +54,7 @@ local CX = {
 }
 
 local comm = {
-	state = nil,      -- "none" (no C_Club), "out" (not in the Wyft club), "member"
+	state = nil,      -- "none" (no C_Club), "out" (not in the WarDash club), "member"
 	clubId = nil, streamId = nil, name = nil, index = nil, role = nil,
 	added = false,    -- we asked the game for the channel (its join notice is then ours to hide)
 	addTries = 0, addAt = -1000,
@@ -65,7 +65,7 @@ local comm = {
 	lastQ = -1000, lastQHeard = -1000, lastQReply = -1000, replyPending = false,
 	startAt = nil, sig = nil,
 }
-W.community = comm -- read by the tests, /wyft status and the test addon
+W.community = comm -- read by the tests, /wardash status and the test addon
 
 do -- the community: discovery (its local helpers stay in here)
 

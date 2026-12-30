@@ -149,7 +149,7 @@ local CHK = {
 	TEST_WINDOW = 300,    -- ...in any this many s at most: their own allowance, outside PER_MIN
 	TEST_LOOK = 1,        -- s between two looks for a test's echo
 	ECHO_WAIT = 10,       -- s our own channel message has to come back in
-	LIMIT_SPARE = 18,     -- joined channels at which Wyft joins nothing more (the game's limit is 20, measured on EU only)
+	LIMIT_SPARE = 18,     -- joined channels at which WarDash joins nothing more (the game's limit is 20, measured on EU only)
 	-- The game's own "you can only be in N channels" line: its GlobalStrings name(s); the client's format string is
 	-- matched (any language), never English words. When seen, N - 2 replaces LIMIT_SPARE.
 	LIMIT_GLOBALS = { "ERR_TOO_MANY_CHAT_CHANNELS" },

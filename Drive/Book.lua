@@ -103,7 +103,7 @@ local turn, turnN = {}, 0 -- [crew key] = turnN at the sync's last whisper to it
 local goneAt = {}  -- [crew key] = GetTime() the game said it is not online (not whispered until heard again)
 local ask = {}     -- [crew key] = { since, at, got = { [seq] = true } }: my open BKQ to that window
 local newMark = {} -- [crew key] = true: marked "My own account" just now (a BKH goes on the next tick)
-local appHeard, appHeardN = {}, 0 -- [key] = true: a Wyft addon message came from them (this session)
+local appHeard, appHeardN = {}, 0 -- [key] = true: a WarDash addon message came from them (this session)
 
 local function stamp() return (type(time) == "function" and time()) or 0 end
 local function now() return (type(GetTime) == "function" and GetTime()) or 0 end
@@ -922,7 +922,7 @@ end
 -- The rule's price for a ride to place, or nil when it is not under the driver's own (that is Wuber's lowest already).
 local function ruledPrice(r, place)
 	local mine = DR.PriceFor and DR.PriceFor(place) or tonumber(DR.char().price) or 0
-	local price = math.max(W.MIN_PRICE or 5000, math.floor(mine * (100 - r.off) / 100))
+	local price = math.max(W.LOWEST_FARE, math.floor(mine * (100 - r.off) / 100))
 	return price < mine and price or nil
 end
 

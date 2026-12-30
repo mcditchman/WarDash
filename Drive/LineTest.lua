@@ -72,7 +72,7 @@ function DR.WouldDo(text, source)
 		if DR.HasGameLink and DR.HasGameLink(text) then return result("ignore", W.L["a game link, not a request"]) end
 	end
 	local verdict, reason
-	local priceRules = isPublic -- a whisper follows the price rules too, unless it is a Wyft rider's own request line
+	local priceRules = isPublic -- a whisper follows the price rules too, unless it is a WarDash rider's own request line
 	if isPublic then
 		verdict, reason = DR.Careful(text, "public")
 	else
@@ -81,7 +81,7 @@ function DR.WouldDo(text, source)
 		if kind == "price" then return result("lead", W.L["asks your price; waits for your click"]) end
 		if kind == "other" then return result("lead", W.L["not a clear request; waits for your click"]) end
 		if DR.WuberLine(text) then
-			verdict, reason = "invite", W.L["a Wyft rider's request"]
+			verdict, reason = "invite", W.L["a WarDash rider's request"]
 		else
 			verdict, reason = DR.Careful(text, "whisper")
 			priceRules = not tostring(reason):find("^seller")
