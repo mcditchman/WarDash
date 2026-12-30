@@ -3,6 +3,7 @@
 ## Notes: Summons, portals, food and water in one window, filtered by place and sorted by price. Shares the Wuber and Wyft network and adds its own. Warlocks and Mages can list themselves.
 ## Author: mcditchman, based on Wyft by tidewarden and Wuber by Anita Lift
 ## X-License: GPL-3.0-only
+## X-Curse-Project-ID: 1921439
 ## Version: 0.6.4
 ## IconTexture: Interface\Icons\Spell_Shadow_Twilight
 ## SavedVariables: WarDashDB
