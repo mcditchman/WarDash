@@ -1,3 +1,7 @@
+# WarDash 1.0.0
+
+- First full release. The addon works the same as in the 0.7.0 beta.
+
 # WarDash 0.7.0 (beta)
 
 - Sellers from the Hitchhiker addon are now listed in Travel and Provisions, and you can book them. Their Mages come to you, even for portals. You can turn this off in Settings.
